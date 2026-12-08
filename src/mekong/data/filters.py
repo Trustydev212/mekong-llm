@@ -53,6 +53,11 @@ STOPWORDS = frozenset(
     ]
 )
 REPLACEMENT_CHAR = chr(0xFFFD)
+# Common words as they appear when text typed with the old VNI font encoding is read
+# as Unicode: "của" -> "cuûa", "được" -> "ñöôïc". Such text is unreadable for the model.
+VNI_LEGACY_WORDS = frozenset(
+    ["cuûa", "vaø", "laø", "ñöôïc", "nhöõng", "ngöôøi", "khoâng", "coù", "ñaõ", "ñeå", "vôùi"]
+)
 # UTF-8 bytes wrongly decoded as Windows-1252/Latin-1: "ư" -> "Æ°", "ộ" -> "á»™", "đ" -> "Ä‘".
 _MOJIBAKE = re.compile("Æ°|á»|áº|Ä‘|Ã[¡-¿]")
 _ALLOWED_SYMBOLS = frozenset(" \n.,;:!?\"'()[]-–—…/%&+*=@#$€₫°“”‘’«»|_~^<>{}")
@@ -67,6 +72,7 @@ class FilterConfig:
     max_symbol_ratio: float = 0.10
     max_dup_line_ratio: float = 0.30
     max_mojibake_hits: int = 2
+    max_vni_legacy: float = 0.01
 
 
 def vn_marked_ratio(text: str) -> float:
@@ -78,6 +84,12 @@ def vn_marked_ratio(text: str) -> float:
 def stopword_ratio(text: str) -> float:
     words = text.lower().split()
     return sum(w in STOPWORDS for w in words) / len(words) if words else 0.0
+
+
+def vni_legacy_ratio(text: str) -> float:
+    """Share of words that are VNI-encoded forms of common Vietnamese words."""
+    words = text.lower().split()
+    return sum(w in VNI_LEGACY_WORDS for w in words) / len(words) if words else 0.0
 
 
 def symbol_ratio(text: str) -> float:
@@ -106,6 +118,8 @@ def reject_reason(text: str, cfg: FilterConfig = FilterConfig()) -> str | None:
         return "too_long"
     if REPLACEMENT_CHAR in text or len(_MOJIBAKE.findall(text)) > cfg.max_mojibake_hits:
         return "encoding_error"
+    if vni_legacy_ratio(text) > cfg.max_vni_legacy:
+        return "legacy_vni_encoding"
     if symbol_ratio(text) > cfg.max_symbol_ratio:
         return "symbols"
     if dup_line_ratio(text) > cfg.max_dup_line_ratio:

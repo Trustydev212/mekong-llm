@@ -15,15 +15,25 @@ _MULTI_SPACE = re.compile(r" {2,}")
 _MANY_NEWLINES = re.compile(r"\n{3,}")
 
 
-def _clean_char(ch: str) -> str:
-    """Map one character to its cleaned form (rules 3 and 5)."""
-    if ch == "\n":
-        return ch
-    if ch == "\t" or unicodedata.category(ch) == "Zs":
-        return " "  # tab, non-breaking space, em space, ... -> normal space
-    if unicodedata.category(ch) == "Cc":
-        return ""  # control characters are noise
-    return ch
+def _build_table() -> dict[int, str | None]:
+    """One translate table for rules 3-5, so cleaning runs in C, not per-character Python.
+
+    All "Zs" spaces and "Cc" control characters live in the Basic Multilingual Plane.
+    """
+    table: dict[int, str | None] = {}
+    for cp in range(0x10000):
+        cat = unicodedata.category(chr(cp))
+        if cat == "Zs":
+            table[cp] = " "  # non-breaking space, em space, ... -> normal space
+        elif cat == "Cc":
+            table[cp] = None  # control characters are noise
+    table[ord("\t")] = " "
+    del table[ord("\n")]  # newline is a control character we keep
+    table.update(_ZERO_WIDTH)
+    return table
+
+
+_CLEAN_TABLE = _build_table()
 
 
 def normalize_text(text: str) -> str:
@@ -48,8 +58,7 @@ def normalize_text(text: str) -> str:
     """
     text = unicodedata.normalize("NFC", text)  # rule 1
     text = text.replace("\r\n", "\n").replace("\r", "\n")  # rule 2
-    text = text.translate(_ZERO_WIDTH)  # rule 4
-    text = "".join(_clean_char(ch) for ch in text)  # rules 3 and 5
+    text = text.translate(_CLEAN_TABLE)  # rules 3, 4 and 5
     lines = (_MULTI_SPACE.sub(" ", line).strip(" ") for line in text.split("\n"))  # rule 6
     text = _MANY_NEWLINES.sub("\n\n", "\n".join(lines))  # rule 7
     return text.strip()  # rule 8

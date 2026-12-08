@@ -7,7 +7,7 @@
 | # | Phase | Owner (core) | Status |
 |---|---|---|---|
 | 01 | [Tooling and CI](phase-01-tooling-and-ci.md) | Claude | Done |
-| 02 | [Vietnamese text data](phase-02-vietnamese-text-data.md) | Claude + learner | Todo |
+| 02 | [Vietnamese text data](phase-02-vietnamese-text-data.md) | Claude + learner | Done (see docs/results/data-stage-0.md) |
 | 03 | [BPE tokenizer from scratch](phase-03-bpe-tokenizer-from-scratch.md) | Learner | Todo |
 | 04 | [Token packing](phase-04-token-packing.md) | Claude | Todo |
 | 05 | [Transformer model](phase-05-transformer-model.md) | Learner | Todo |

@@ -23,6 +23,9 @@ class Source:
     # (median ~150 chars outside the first shard), web text is not.
     min_chars: int
     extra_columns: tuple[str, ...] = ()
+    # Curated sources skip the function-word rule: list-heavy articles (e.g. a list of
+    # craft villages) are good text with few function words.
+    check_function_words: bool = True
 
 
 SOURCES: dict[str, Source] = {
@@ -45,5 +48,6 @@ SOURCES: dict[str, Source] = {
         licence="CC BY-SA 3.0 / GFDL",
         min_chars=600,
         extra_columns=("url", "title"),
+        check_function_words=False,
     ),
 }

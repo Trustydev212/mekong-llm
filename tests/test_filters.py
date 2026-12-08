@@ -63,3 +63,8 @@ def test_vietnamese_without_some_marks_still_kept() -> None:
     # Proper names and loanwords lower the marked ratio but real prose stays above 0.08.
     text = GOOD + " Công ty Microsoft và Google mở văn phòng tại Thành phố Hồ Chí Minh năm 2024."
     assert reject_reason(text) is None
+
+
+def test_legacy_vni_text_rejected() -> None:
+    vni = "Töôøng thuaät chuyeán vieáng thaêm cuûa ÑTC taïi Coäng Hoøa vaø nhöõng ngöôøi daân. " * 5
+    assert reject_reason(vni) == "legacy_vni_encoding"

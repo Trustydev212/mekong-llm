@@ -47,7 +47,12 @@ def run(sources: list[str], raw: Path, out: Path, seed: int) -> dict[str, object
 
     def survivors():
         for name in sources:
-            cfg = replace(FilterConfig(), min_chars=SOURCES[name].min_chars)
+            src = SOURCES[name]
+            cfg = replace(
+                FilterConfig(),
+                min_chars=src.min_chars,
+                min_stopwords=FilterConfig.min_stopwords if src.check_function_words else 0.0,
+            )
             for doc in read_shards(raw / name):
                 text = normalize_text(str(doc["text"]))
                 reason = reject_reason(text, cfg)
