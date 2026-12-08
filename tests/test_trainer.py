@@ -1,5 +1,6 @@
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -65,3 +66,19 @@ def test_resume_reproduces_uninterrupted_run(setup: TrainConfig, tmp_path: Path)
     assert split["step"] == full["step"] == 6
     assert split["loss"] == pytest.approx(full["loss"], rel=1e-5)
     assert split["val_loss"] == pytest.approx(full["val_loss"], rel=1e-5)
+
+
+@pytest.mark.parametrize("optimizer", ["muon", "normuon"])
+def test_resume_with_muon_and_all_switches(
+    setup: TrainConfig, tmp_path: Path, optimizer: str
+) -> None:
+    model = replace(
+        setup.model, qk_norm=True, attn_gate=True, value_residual=True, canon=True, ngram_buckets=64
+    )
+    cfg = replace(setup, model=model, optimizer=optimizer)
+    train(cfg, tmp_path / "full")
+    train(cfg, tmp_path / "split", max_steps=3)
+    train(cfg, tmp_path / "split", resume=True)
+    full, split = last_record(tmp_path / "full"), last_record(tmp_path / "split")
+    assert math.isfinite(full["val_loss"])
+    assert split["loss"] == pytest.approx(full["loss"], rel=1e-5)

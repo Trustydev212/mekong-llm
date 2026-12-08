@@ -16,7 +16,7 @@ import json
 import math
 import time
 from contextlib import nullcontext
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +26,7 @@ from mekong.data.loader import TokenWindows, check_meta
 from mekong.data.pack import file_sha256
 from mekong.model.gpt import GPT, GPTConfig
 from mekong.tokenizer.bpe import BPETokenizer
+from mekong.train.muon import MuonAdamW
 
 
 @dataclass
@@ -43,6 +44,7 @@ class TrainConfig:
     eval_every: int = 250
     eval_tokens: int = 1_000_000
     compile: bool = False
+    optimizer: str = "adamw"  # adamw | muon | normuon
     device: str = "auto"  # "auto" picks CUDA when available
     model: GPTConfig = field(default_factory=GPTConfig)
 
@@ -67,12 +69,25 @@ def lr_at(step: int, cfg: TrainConfig) -> float:
     return floor + 0.5 * (cfg.lr - floor) * (1 + math.cos(math.pi * progress))
 
 
-def make_optimizer(model: GPT, cfg: TrainConfig) -> torch.optim.AdamW:
-    """Weight decay only on 2-D weight matrices (not norms, not the shared embedding)."""
+def make_optimizer(model: GPT, cfg: TrainConfig) -> torch.optim.Optimizer:
+    """Weight decay only on 2-D weight matrices (not norms, convs or embedding tables).
+
+    With muon/normuon, those same hidden matrices use Muon and the rest uses AdamW.
+    """
     decay: list[torch.nn.Parameter] = []
     no_decay: list[torch.nn.Parameter] = []
     for name, p in model.named_parameters():
-        (decay if p.dim() >= 2 and not name.startswith("embed") else no_decay).append(p)
+        is_table = name.startswith("embed") or ".tables." in name
+        (decay if p.dim() == 2 and not is_table else no_decay).append(p)
+    if cfg.optimizer in ("muon", "normuon"):
+        return MuonAdamW(
+            [
+                {"params": decay, "weight_decay": cfg.weight_decay, "muon": True},
+                {"params": no_decay, "weight_decay": 0.0, "muon": False},
+            ],
+            lr=cfg.lr,
+            normuon=cfg.optimizer == "normuon",
+        )
     groups = [
         {"params": decay, "weight_decay": cfg.weight_decay},
         {"params": no_decay, "weight_decay": 0.0},
@@ -219,7 +234,26 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=TrainConfig.lr)
     ap.add_argument("--warmup-steps", type=int, default=TrainConfig.warmup_steps)
     ap.add_argument("--eval-every", type=int, default=TrainConfig.eval_every)
+    ap.add_argument("--optimizer", choices=("adamw", "muon", "normuon"), default="adamw")
+    ap.add_argument("--qk-norm", action="store_true")
+    ap.add_argument("--attn-gate", action="store_true")
+    ap.add_argument("--value-residual", action="store_true")
+    ap.add_argument("--canon", action="store_true")
+    ap.add_argument("--ngram-buckets", type=int, default=0)
+    ap.add_argument(
+        "--ffn-hidden", type=int, default=None, help="override, for equal-size baselines"
+    )
     args = ap.parse_args()
+    model_cfg = replace(
+        PRESETS[args.preset],
+        qk_norm=args.qk_norm,
+        attn_gate=args.attn_gate,
+        value_residual=args.value_residual,
+        canon=args.canon,
+        ngram_buckets=args.ngram_buckets,
+    )
+    if args.ffn_hidden:
+        model_cfg = replace(model_cfg, ffn_hidden=args.ffn_hidden)
     cfg = TrainConfig(
         data=args.data,
         seed=args.seed,
@@ -228,7 +262,8 @@ def main() -> None:
         warmup_steps=args.warmup_steps,
         eval_every=args.eval_every,
         compile=args.compile,
-        model=PRESETS[args.preset],
+        optimizer=args.optimizer,
+        model=model_cfg,
     )
     if args.total_tokens:
         cfg.total_tokens = int(args.total_tokens)
