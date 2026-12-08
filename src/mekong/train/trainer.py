@@ -193,9 +193,10 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
         state = torch.load(ckpt, map_location=device, weights_only=False)
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["optimizer"])
-        train_windows.gen.set_state(state["loader_rng"])
+        # map_location moves every tensor to the GPU; generator states must stay on the CPU
+        train_windows.gen.set_state(state["loader_rng"].cpu())
         if anneal_windows is not None and "anneal_rng" in state:
-            anneal_windows.gen.set_state(state["anneal_rng"])
+            anneal_windows.gen.set_state(state["anneal_rng"].cpu())
         step = state["step"]
     else:
         (run / "config.json").write_text(json.dumps(asdict(cfg), indent=1), encoding="utf-8")
