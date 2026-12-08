@@ -11,10 +11,10 @@ venv*/
 htmlcov/
 
 # Data, checkpoints, runs (never commit)
-data/
-checkpoints/
-runs/
-wandb/
+/data/
+/checkpoints/
+/runs/
+/wandb/
 *.pt
 *.safetensors
 *.bin
