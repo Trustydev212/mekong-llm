@@ -56,6 +56,28 @@ def sample_docs(data: Path, n: int, seed: int) -> list[dict[str, object]]:
     return [d for _, d in keyed[:n]]
 
 
+def sample_token_docs(tokens: Path, tok_path: Path, n: int, seed: int) -> list[dict[str, object]]:
+    """Deterministic sample of n documents (EOS-separated spans) from a packed token file."""
+    import numpy as np
+
+    from mekong.data.pack import DTYPE
+    from mekong.tokenizer.bpe import BPETokenizer
+
+    tok = BPETokenizer.load(tok_path)
+    arr = np.memmap(tokens, dtype=DTYPE, mode="r")
+    ends = np.flatnonzero(arr == tok.special_ids["<|eos|>"])
+    starts = np.concatenate([[0], ends[:-1] + 1])
+    picks = np.sort(np.random.default_rng(seed).choice(len(ends), size=n, replace=False))
+    return [
+        {
+            "id": f"doc:{i}",
+            "source": "unknown",
+            "text": tok.decode(arr[starts[i] : ends[i]].tolist()),
+        }
+        for i in picks
+    ]
+
+
 def batched(items: list, size: int) -> Iterator[list]:
     for i in range(0, len(items), size):
         yield items[i : i + size]
@@ -91,11 +113,16 @@ def judge_scores(texts: list[str], batch_size: int = 8) -> list[float]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data", type=Path, default=Path("data/clean/train"))
+    ap.add_argument("--tokens", type=Path, default=None, help="sample from a packed train.bin")
+    ap.add_argument("--tokenizer", type=Path, default=Path("tokenizer/mekong-bpe-8k.json"))
     ap.add_argument("--n", type=int, default=3000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, default=Path("data/quality/labels.jsonl"))
     args = ap.parse_args()
-    docs = sample_docs(args.data, args.n, args.seed)
+    if args.tokens:
+        docs = sample_token_docs(args.tokens, args.tokenizer, args.n, args.seed)
+    else:
+        docs = sample_docs(args.data, args.n, args.seed)
     scores = judge_scores([str(d["text"]) for d in docs])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as f:

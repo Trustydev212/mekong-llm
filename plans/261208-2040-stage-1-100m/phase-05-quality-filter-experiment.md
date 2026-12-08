@@ -34,3 +34,11 @@ informal Vietnamese (forums, stories, news), hurting general text.
 ## Risks
 - Judge quality in Vietnamese: check 20 labelled documents by eye before training the classifier.
 - Classifier picks up shortcuts (length, Wikipedia style): report score by source and length.
+
+## Deviations (logged before results)
+- 2026-12-08 22:58: the judge model download stalled on the home connection, so labelling runs on the
+  rented A100. Its disk no longer holds cleaned text, so the 3,000 label documents are sampled
+  (numpy seed 0) from the stage 1 packed train file and decoded, instead of from stage 0 clean train.
+  Same sources and filters; source labels (wiki/web) are not available for these label rows.
+- The by-eye check of 20 judge labels happens after the automated run (labels are downloaded with
+  the results), not before the classifier is trained. If the labels look wrong, the result is void.
