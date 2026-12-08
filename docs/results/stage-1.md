@@ -79,6 +79,32 @@ Muon/NorMuon): `--attn-gate --optimizer normuon`. It is being tested at 91M agai
 - **Decision (pre-registered):** spoken data is not a priority at this scale. No legal acquisition
   effort for subtitles. Native spoken text (real transcripts, not translations) is the open question.
 
+## Minimal pairs: is the edu loss only a distribution shift?
+
+Bits per byte on unfiltered validation could punish a filter just for being narrow. So we added a
+second test that does not depend on genre (`mekong.eval.minimal_pairs`, BLiMP-style).
+- 1,000 sentences from stage-1 validation for each of four one-edit corruptions: change one tone
+  mark, swap two adjacent words, strip the tones of two neighbouring syllables, or swap a noun
+  classifier (`con tàu` → `quyển tàu`).
+- A model "passes" a pair when the real sentence gets the higher log-probability. We also report
+  the median margin in bits, because accuracy is near the ceiling even at 10M.
+
+| Arm (seeds) | All | Swap | Classifier | Tone bits | Swap bits | Classifier bits |
+|---|---|---|---|---|---|---|
+| base (3) | 98.7% | 98.1% | 97.9% | 26.3 | 19.5 | 14.7 |
+| edu (3) | **98.2%** | **97.2%** | **96.9%** | **24.7** | **18.2** | **13.6** |
+| sub10 (3) | 98.7% | 98.2% | 97.9% | 25.8 | 19.6 | 14.4 |
+| sub25 (3) | 98.7% | 98.0% | 97.7% | 26.1 | 19.6 | 14.3 |
+| gate (3) | 98.9% | 98.5% | 98.2% | 26.2 | 20.1 | 15.0 |
+| normuon (3) | 98.6% | 98.0% | 97.9% | 26.0 | 19.9 | 14.9 |
+| 91M (1) | 99.2% | 99.3% | 98.1% | 27.0 | 23.0 | 18.0 |
+
+- All three edu seeds score below the lowest base seed (base 98.6–98.9%, edu 98.1–98.3%). So the
+  filter made the model worse at basic Vietnamese, not only worse at matching the validation mix.
+- Subtitles change nothing here. The 10M architecture arms differ by less than the seed spread.
+- The 91M model gains most on word order and classifiers: the edits that need context, not spelling.
+- Limit: the test is too easy (ceiling). A harder Vietnamese benchmark is still needed.
+
 ## Follow-up (job 6, running)
 
 Annealing (last 20% of steps on edu / edu+subtitles), a 30M point for the size curve, and the 91M
