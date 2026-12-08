@@ -56,8 +56,15 @@ class Scorer(nn.Module):
 
 
 def fit(
-    texts: list[str], targets: list[float], epochs: int = 30, lr: float = 0.05, seed: int = 0
+    texts: list[str], targets: list[float], epochs: int = 10, lr: float = 0.005, seed: int = 0
 ) -> Scorer:
+    """Mean-squared-error fit with Adam.
+
+    lr matters a lot: Adam gives every feature a similar step size, so at lr 0.05 rare
+    n-grams get large, noisy weights. On 3,000 held-out judge labels, Spearman was 0.64 at
+    lr 0.05 / 30 epochs and 0.74 at lr 0.005 / 10 epochs (0.57 vs 0.76 with 27,000 training
+    labels).
+    """
     torch.manual_seed(seed)
     model = Scorer()
     model.bias.data.fill_(sum(targets) / len(targets))
