@@ -16,7 +16,7 @@ import json
 import math
 import time
 from contextlib import nullcontext
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +26,7 @@ from mekong.data.loader import TokenWindows, check_meta
 from mekong.data.pack import file_sha256
 from mekong.model.gpt import GPT, GPTConfig
 from mekong.tokenizer.bpe import BPETokenizer
+from mekong.train.muon import MuonAdamW
 
 
 @dataclass
@@ -43,12 +44,33 @@ class TrainConfig:
     eval_every: int = 250
     eval_tokens: int = 1_000_000
     compile: bool = False
+    optimizer: str = "adamw"  # adamw | muon | normuon
+    # Annealing: for the last ``anneal_frac`` of steps, draw batches from ``anneal_data``
+    # instead (e.g. the highest-quality documents), while the lr decays to its floor.
+    anneal_data: str = ""
+    anneal_frac: float = 0.0
     device: str = "auto"  # "auto" picks CUDA when available
     model: GPTConfig = field(default_factory=GPTConfig)
 
     @property
     def steps(self) -> int:
         return self.total_tokens // (self.batch_size * self.model.seq_len)
+
+    @property
+    def anneal_start(self) -> int:
+        """First step that reads from ``anneal_data`` (== steps when annealing is off)."""
+        if not self.anneal_data or self.anneal_frac <= 0:
+            return self.steps
+        return int(self.steps * (1 - self.anneal_frac))
+
+
+# Named model sizes. "100m" is ~91M params: GPT-2-small width/depth with SwiGLU at 8/3 * d_model.
+PRESETS: dict[str, GPTConfig] = {
+    "10m": GPTConfig(),
+    # ~30M: a middle point between 10m and 100m for model-size curves.
+    "30m": GPTConfig(seq_len=1024, d_model=512, n_layer=8, n_head=8, ffn_hidden=1408),
+    "100m": GPTConfig(seq_len=1024, d_model=768, n_layer=12, n_head=12, ffn_hidden=2048),
+}
 
 
 def lr_at(step: int, cfg: TrainConfig) -> float:
@@ -60,12 +82,25 @@ def lr_at(step: int, cfg: TrainConfig) -> float:
     return floor + 0.5 * (cfg.lr - floor) * (1 + math.cos(math.pi * progress))
 
 
-def make_optimizer(model: GPT, cfg: TrainConfig) -> torch.optim.AdamW:
-    """Weight decay only on 2-D weight matrices (not norms, not the shared embedding)."""
+def make_optimizer(model: GPT, cfg: TrainConfig) -> torch.optim.Optimizer:
+    """Weight decay only on 2-D weight matrices (not norms, convs or embedding tables).
+
+    With muon/normuon, those same hidden matrices use Muon and the rest uses AdamW.
+    """
     decay: list[torch.nn.Parameter] = []
     no_decay: list[torch.nn.Parameter] = []
     for name, p in model.named_parameters():
-        (decay if p.dim() >= 2 and not name.startswith("embed") else no_decay).append(p)
+        is_table = name.startswith("embed") or ".tables." in name
+        (decay if p.dim() == 2 and not is_table else no_decay).append(p)
+    if cfg.optimizer in ("muon", "normuon"):
+        return MuonAdamW(
+            [
+                {"params": decay, "weight_decay": cfg.weight_decay, "muon": True},
+                {"params": no_decay, "weight_decay": 0.0, "muon": False},
+            ],
+            lr=cfg.lr,
+            normuon=cfg.optimizer == "normuon",
+        )
     groups = [
         {"params": decay, "weight_decay": cfg.weight_decay},
         {"params": no_decay, "weight_decay": 0.0},
@@ -107,18 +142,20 @@ def val_bytes_per_token(tok: BPETokenizer, tokens: np.ndarray) -> float:
     return float(lengths[tokens].mean())
 
 
-def save_checkpoint(path: Path, model: GPT, opt, step: int, cfg: TrainConfig, loader) -> None:
+def save_checkpoint(
+    path: Path, model: GPT, opt, step: int, cfg: TrainConfig, loader, anneal=None
+) -> None:
     tmp = path.with_suffix(".tmp")
-    torch.save(
-        {
-            "model": model.state_dict(),
-            "optimizer": opt.state_dict(),
-            "step": step,
-            "config": asdict(cfg),
-            "loader_rng": loader.gen.get_state(),
-        },
-        tmp,
-    )
+    state = {
+        "model": model.state_dict(),
+        "optimizer": opt.state_dict(),
+        "step": step,
+        "config": asdict(cfg),
+        "loader_rng": loader.gen.get_state(),
+    }
+    if anneal is not None:
+        state["anneal_rng"] = anneal.gen.get_state()
+    torch.save(state, tmp)
     tmp.replace(path)  # atomic: a crash never leaves a half-written checkpoint
 
 
@@ -140,6 +177,11 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
     check_meta(data, file_sha256(tok_path))
     tok = BPETokenizer.load(tok_path)
     train_windows = TokenWindows(data / "train.bin", cfg.model.seq_len, seed=cfg.seed)
+    anneal_windows = None
+    if cfg.anneal_start < cfg.steps:
+        check_meta(Path(cfg.anneal_data), file_sha256(tok_path))
+        anneal_path = Path(cfg.anneal_data) / "train.bin"
+        anneal_windows = TokenWindows(anneal_path, cfg.model.seq_len, seed=cfg.seed + 1)
     val_tokens = np.memmap(data / "val.bin", dtype=np.uint16, mode="r")
     bpt = val_bytes_per_token(tok, val_tokens)
 
@@ -152,6 +194,8 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["optimizer"])
         train_windows.gen.set_state(state["loader_rng"])
+        if anneal_windows is not None and "anneal_rng" in state:
+            anneal_windows.gen.set_state(state["anneal_rng"])
         step = state["step"]
     else:
         (run / "config.json").write_text(json.dumps(asdict(cfg), indent=1), encoding="utf-8")
@@ -165,7 +209,10 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
         lr = lr_at(step, cfg)
         for g in opt.param_groups:
             g["lr"] = lr
-        x, y = (t.to(device, non_blocking=True) for t in train_windows.batch(cfg.batch_size))
+        source = train_windows
+        if anneal_windows is not None and step >= cfg.anneal_start:
+            source = anneal_windows
+        x, y = (t.to(device, non_blocking=True) for t in source.batch(cfg.batch_size))
         with amp():
             loss = fwd(x, y)
         opt.zero_grad(set_to_none=True)
@@ -188,7 +235,7 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
                 rec |= evaluate(
                     model, val_tokens, cfg.model.seq_len, cfg.eval_tokens, bpt, device, amp
                 )
-                save_checkpoint(ckpt, model, opt, step, cfg, train_windows)
+                save_checkpoint(ckpt, model, opt, step, cfg, train_windows, anneal_windows)
                 metrics = rec
             log.write(json.dumps(rec) + "\n")
             log.flush()
@@ -206,8 +253,49 @@ def main() -> None:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--total-tokens", type=float, default=None)
     ap.add_argument("--compile", action="store_true")
+    ap.add_argument("--preset", choices=sorted(PRESETS), default="10m")
+    ap.add_argument("--data", default=TrainConfig.data)
+    ap.add_argument("--batch-size", type=int, default=TrainConfig.batch_size)
+    ap.add_argument("--lr", type=float, default=TrainConfig.lr)
+    ap.add_argument("--warmup-steps", type=int, default=TrainConfig.warmup_steps)
+    ap.add_argument("--eval-every", type=int, default=TrainConfig.eval_every)
+    ap.add_argument("--optimizer", choices=("adamw", "muon", "normuon"), default="adamw")
+    ap.add_argument("--qk-norm", action="store_true")
+    ap.add_argument("--attn-gate", action="store_true")
+    ap.add_argument("--value-residual", action="store_true")
+    ap.add_argument("--canon", action="store_true")
+    ap.add_argument("--ngram-buckets", type=int, default=0)
+    ap.add_argument("--mlp", choices=("swiglu", "relu2"), default="swiglu")
+    ap.add_argument("--anneal-data", default="", help="token dir for the final phase")
+    ap.add_argument("--anneal-frac", type=float, default=0.0, help="share of steps, e.g. 0.2")
+    ap.add_argument(
+        "--ffn-hidden", type=int, default=None, help="override, for equal-size baselines"
+    )
     args = ap.parse_args()
-    cfg = TrainConfig(seed=args.seed, compile=args.compile)
+    model_cfg = replace(
+        PRESETS[args.preset],
+        qk_norm=args.qk_norm,
+        attn_gate=args.attn_gate,
+        value_residual=args.value_residual,
+        canon=args.canon,
+        ngram_buckets=args.ngram_buckets,
+        mlp=args.mlp,
+    )
+    if args.ffn_hidden:
+        model_cfg = replace(model_cfg, ffn_hidden=args.ffn_hidden)
+    cfg = TrainConfig(
+        data=args.data,
+        seed=args.seed,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        warmup_steps=args.warmup_steps,
+        eval_every=args.eval_every,
+        compile=args.compile,
+        optimizer=args.optimizer,
+        anneal_data=args.anneal_data,
+        anneal_frac=args.anneal_frac,
+        model=model_cfg,
+    )
     if args.total_tokens:
         cfg.total_tokens = int(args.total_tokens)
     train(cfg, args.run, resume=args.resume)

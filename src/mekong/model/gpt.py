@@ -9,6 +9,19 @@ Block layout (pre-norm):  x -> x + Attn(RMSNorm(x)) -> x + MLP(RMSNorm(x))
 - SwiGLU MLP: silu(x W1) * (x W3), then W2. A gated MLP that trains better than ReLU.
 - No biases; the output head shares weights with the token embedding (saves
   vocab * d_model parameters, which matters a lot at 10M parameters).
+
+Optional switches (all off by default, so the default model is unchanged):
+- qk_norm: RMS-normalize queries and keys per head before RoPE; keeps attention
+  logits bounded and tolerates higher learning rates.
+- attn_gate: per-head sigmoid gate on the attention output, computed from the
+  block input (Qwen "Gated Attention", 2025). Lets a head output ~nothing instead
+  of dumping attention on the first token.
+- value_residual: every layer mixes its values with the first layer's values
+  through a learned weight (ResFormer); counters value-stream collapse in depth.
+- canon: causal depthwise conv before attention and before the MLP (see extras).
+- ngram_buckets > 0: hashed bigram/trigram memory read before block ``ngram_layer``.
+- mlp="relu2": W2 relu(W1 x)^2 with two matrices instead of SwiGLU's three; use
+  ffn_hidden = 1.5x the SwiGLU width for an equal parameter count.
 """
 
 from __future__ import annotations
@@ -19,6 +32,8 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+from mekong.model.extras import Canon, NgramMemory
 
 
 @dataclass(frozen=True)
@@ -31,6 +46,14 @@ class GPTConfig:
     ffn_hidden: int = 864  # ~8/3 * d_model, rounded to a multiple of 32
     rope_base: float = 10_000.0
     norm_eps: float = 1e-6
+    qk_norm: bool = False
+    attn_gate: bool = False
+    value_residual: bool = False
+    canon: bool = False
+    ngram_buckets: int = 0
+    ngram_dim: int = 64
+    ngram_layer: int = 1
+    mlp: str = "swiglu"  # swiglu | relu2
 
     @property
     def head_dim(self) -> int:
@@ -69,16 +92,34 @@ class Attention(nn.Module):
         super().__init__()
         if cfg.d_model % cfg.n_head:
             raise ValueError("d_model must be divisible by n_head")
-        self.n_head, self.head_dim = cfg.n_head, cfg.head_dim
+        self.n_head, self.head_dim, self.eps = cfg.n_head, cfg.head_dim, cfg.norm_eps
+        self.qk_norm = cfg.qk_norm
         self.qkv = nn.Linear(cfg.d_model, 3 * cfg.d_model, bias=False)
         self.proj = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+        self.gate = nn.Linear(cfg.d_model, cfg.n_head, bias=False) if cfg.attn_gate else None
+        # Weight on this layer's own values vs the first layer's (1.0 = plain attention).
+        self.v_mix = nn.Parameter(torch.tensor(0.5)) if cfg.value_residual else None
 
-    def forward(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        v_first: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return (output, values); the first layer's values feed value_residual."""
         b, t, c = x.shape
         q, k, v = self.qkv(x).view(b, t, 3, self.n_head, self.head_dim).permute(2, 0, 3, 1, 4)
+        if self.qk_norm:
+            q = F.rms_norm(q, (self.head_dim,), eps=self.eps)
+            k = F.rms_norm(k, (self.head_dim,), eps=self.eps)
+        if self.v_mix is not None and v_first is not None:
+            v = self.v_mix * v + (1 - self.v_mix) * v_first
         q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
-        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-        return self.proj(y.transpose(1, 2).reshape(b, t, c))
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)  # [B, H, T, D]
+        if self.gate is not None:
+            y = y * torch.sigmoid(self.gate(x)).transpose(1, 2).unsqueeze(-1)
+        return self.proj(y.transpose(1, 2).reshape(b, t, c)), v
 
 
 class SwiGLU(nn.Module):
@@ -92,17 +133,38 @@ class SwiGLU(nn.Module):
         return self.w2(F.silu(self.w1(x)) * self.w3(x))
 
 
+class ReLU2(nn.Module):
+    def __init__(self, cfg: GPTConfig) -> None:
+        super().__init__()
+        self.w1 = nn.Linear(cfg.d_model, cfg.ffn_hidden, bias=False)
+        self.w2 = nn.Linear(cfg.ffn_hidden, cfg.d_model, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.w2(F.relu(self.w1(x)).square())
+
+
 class Block(nn.Module):
     def __init__(self, cfg: GPTConfig) -> None:
         super().__init__()
         self.norm1 = RMSNorm(cfg.d_model, cfg.norm_eps)
         self.attn = Attention(cfg)
         self.norm2 = RMSNorm(cfg.d_model, cfg.norm_eps)
-        self.mlp = SwiGLU(cfg)
+        if cfg.mlp not in ("swiglu", "relu2"):
+            raise ValueError(f"unknown mlp {cfg.mlp!r}")
+        self.mlp = SwiGLU(cfg) if cfg.mlp == "swiglu" else ReLU2(cfg)
+        self.canon_a = Canon(cfg.d_model) if cfg.canon else nn.Identity()
+        self.canon_c = Canon(cfg.d_model) if cfg.canon else nn.Identity()
 
-    def forward(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
-        x = x + self.attn(self.norm1(x), cos, sin)
-        return x + self.mlp(self.norm2(x))
+    def forward(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        v_first: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        a, v = self.attn(self.canon_a(self.norm1(x)), cos, sin, v_first)
+        x = x + a
+        return x + self.mlp(self.canon_c(self.norm2(x))), v
 
 
 class GPT(nn.Module):
@@ -111,6 +173,11 @@ class GPT(nn.Module):
         self.cfg = cfg
         self.embed = nn.Embedding(cfg.vocab_size, cfg.d_model)
         self.blocks = nn.ModuleList(Block(cfg) for _ in range(cfg.n_layer))
+        self.ngram = (
+            NgramMemory(cfg.d_model, cfg.ngram_buckets, cfg.ngram_dim, cfg.norm_eps)
+            if cfg.ngram_buckets
+            else None
+        )
         self.norm = RMSNorm(cfg.d_model, cfg.norm_eps)
         cos, sin = rope_tables(cfg.seq_len, cfg.head_dim, cfg.rope_base)
         self.rope_cos: torch.Tensor
@@ -139,8 +206,12 @@ class GPT(nn.Module):
             raise ValueError(f"sequence length {t} > model limit {self.cfg.seq_len}")
         cos, sin = self.rope_cos[:t], self.rope_sin[:t]
         x = self.embed(idx)
-        for block in self.blocks:
-            x = block(x, cos, sin)
+        v_first = None
+        for i, block in enumerate(self.blocks):
+            if self.ngram is not None and i == self.cfg.ngram_layer:
+                x = self.ngram(x, idx)
+            x, v = block(x, cos, sin, v_first)
+            v_first = v if v_first is None else v_first
         logits = F.linear(self.norm(x), self.embed.weight)  # tied output head
         if targets is None:
             return logits

@@ -48,3 +48,10 @@ def test_too_short_file_rejected(tmp_path: Path) -> None:
     np.arange(5, dtype=np.uint16).tofile(p)
     with pytest.raises(ValueError):
         TokenWindows(p, seq_len=8)
+
+
+def test_parallel_pack_is_byte_identical(packed: tuple[Path, object], tmp_path: Path) -> None:
+    path, (tok, counts) = packed
+    out = tmp_path / "parallel.bin"
+    assert pack(TEXTS, tok, out, chunk_tokens=16, workers=2) == counts
+    assert out.read_bytes() == path.read_bytes()
