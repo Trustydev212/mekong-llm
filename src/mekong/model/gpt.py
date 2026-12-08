@@ -20,6 +20,8 @@ Optional switches (all off by default, so the default model is unchanged):
   through a learned weight (ResFormer); counters value-stream collapse in depth.
 - canon: causal depthwise conv before attention and before the MLP (see extras).
 - ngram_buckets > 0: hashed bigram/trigram memory read before block ``ngram_layer``.
+- mlp="relu2": W2 relu(W1 x)^2 with two matrices instead of SwiGLU's three; use
+  ffn_hidden = 1.5x the SwiGLU width for an equal parameter count.
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ class GPTConfig:
     ngram_buckets: int = 0
     ngram_dim: int = 64
     ngram_layer: int = 1
+    mlp: str = "swiglu"  # swiglu | relu2
 
     @property
     def head_dim(self) -> int:
@@ -130,13 +133,25 @@ class SwiGLU(nn.Module):
         return self.w2(F.silu(self.w1(x)) * self.w3(x))
 
 
+class ReLU2(nn.Module):
+    def __init__(self, cfg: GPTConfig) -> None:
+        super().__init__()
+        self.w1 = nn.Linear(cfg.d_model, cfg.ffn_hidden, bias=False)
+        self.w2 = nn.Linear(cfg.ffn_hidden, cfg.d_model, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.w2(F.relu(self.w1(x)).square())
+
+
 class Block(nn.Module):
     def __init__(self, cfg: GPTConfig) -> None:
         super().__init__()
         self.norm1 = RMSNorm(cfg.d_model, cfg.norm_eps)
         self.attn = Attention(cfg)
         self.norm2 = RMSNorm(cfg.d_model, cfg.norm_eps)
-        self.mlp = SwiGLU(cfg)
+        if cfg.mlp not in ("swiglu", "relu2"):
+            raise ValueError(f"unknown mlp {cfg.mlp!r}")
+        self.mlp = SwiGLU(cfg) if cfg.mlp == "swiglu" else ReLU2(cfg)
         self.canon_a = Canon(cfg.d_model) if cfg.canon else nn.Identity()
         self.canon_c = Canon(cfg.d_model) if cfg.canon else nn.Identity()
 

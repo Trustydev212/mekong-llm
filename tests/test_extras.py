@@ -14,6 +14,7 @@ FLAGS = {
     "value_residual": {"value_residual": True},
     "canon": {"canon": True},
     "ngram": {"ngram_buckets": 101, "ngram_dim": 8},
+    "relu2": {"mlp": "relu2", "ffn_hidden": 96},
     "all": {
         "qk_norm": True,
         "attn_gate": True,
@@ -89,3 +90,9 @@ def test_muon_fits_one_batch(normuon: bool) -> None:
         loss.backward()
         opt.step()
     assert loss.item() < 0.2
+
+
+def test_relu2_at_1_5x_width_matches_swiglu_size() -> None:
+    swiglu = GPT(TINY).num_params()
+    relu2 = GPT(replace(TINY, mlp="relu2", ffn_hidden=TINY.ffn_hidden * 3 // 2)).num_params()
+    assert relu2 == swiglu

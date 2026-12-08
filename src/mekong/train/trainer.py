@@ -240,6 +240,7 @@ def main() -> None:
     ap.add_argument("--value-residual", action="store_true")
     ap.add_argument("--canon", action="store_true")
     ap.add_argument("--ngram-buckets", type=int, default=0)
+    ap.add_argument("--mlp", choices=("swiglu", "relu2"), default="swiglu")
     ap.add_argument(
         "--ffn-hidden", type=int, default=None, help="override, for equal-size baselines"
     )
@@ -251,6 +252,7 @@ def main() -> None:
         value_residual=args.value_residual,
         canon=args.canon,
         ngram_buckets=args.ngram_buckets,
+        mlp=args.mlp,
     )
     if args.ffn_hidden:
         model_cfg = replace(model_cfg, ffn_hidden=args.ffn_hidden)
