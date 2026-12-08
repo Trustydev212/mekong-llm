@@ -14,9 +14,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import replace
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -35,9 +38,40 @@ def is_val(doc_id: str) -> bool:
     return int(hashlib.sha1(doc_id.encode("utf-8")).hexdigest(), 16) % 1000 < VAL_PER_MILLE
 
 
-def run(sources: list[str], raw: Path, out: Path, seed: int) -> dict[str, object]:
+_hasher: MinHasher | None = None
+
+
+def _init_worker(seed: int) -> None:
+    global _hasher
+    _hasher = MinHasher(seed=seed)
+
+
+Item = tuple[object, str, FilterConfig]  # (doc id, raw text, filter config)
+Prepared = tuple[object, str, str | None, np.ndarray | None]  # (id, text, reason, signature)
+
+
+def _prepare(item: Item) -> Prepared:
+    """Per-document work that needs no shared state: normalize, filter, MinHash."""
+    doc_id, raw_text, cfg = item
+    text = normalize_text(raw_text)
+    reason = reject_reason(text, cfg)
+    assert _hasher is not None
+    return doc_id, text, reason, (None if reason else _hasher.signature(text))
+
+
+def _prepared(items: Iterator[Item], seed: int, workers: int) -> Iterator[Prepared]:
+    """Map ``_prepare`` over items in input order, across processes when workers > 1."""
+    if workers <= 1:
+        _init_worker(seed)
+        yield from map(_prepare, items)
+        return
+    with Pool(workers, initializer=_init_worker, initargs=(seed,)) as pool:
+        yield from pool.imap(_prepare, items, chunksize=64)
+
+
+def run(sources: list[str], raw: Path, out: Path, seed: int, workers: int = 1) -> dict[str, object]:
+    """Clean ``sources``; output is identical for any ``workers`` (order is preserved)."""
     tmp = out / "_pass1"
-    hasher = MinHasher(seed=seed)
     seen_exact: set[str] = set()
     sigs: list[np.ndarray] = []
     stats: dict[str, Counter[str]] = {s: Counter() for s in sources}
@@ -53,9 +87,8 @@ def run(sources: list[str], raw: Path, out: Path, seed: int) -> dict[str, object
                 min_chars=src.min_chars,
                 min_stopwords=FilterConfig.min_stopwords if src.check_function_words else 0.0,
             )
-            for doc in read_shards(raw / name):
-                text = normalize_text(str(doc["text"]))
-                reason = reject_reason(text, cfg)
+            items = ((d["id"], str(d["text"]), cfg) for d in read_shards(raw / name))
+            for doc_id, text, reason, sig in _prepared(items, seed, workers):
                 if reason is None:
                     key = exact_key(text)
                     reason = "exact_duplicate" if key in seen_exact else None
@@ -70,8 +103,9 @@ def run(sources: list[str], raw: Path, out: Path, seed: int) -> dict[str, object
                             {"source": name, "reason": reason, "text": text[:600]}
                         )
                     continue
-                sigs.append(hasher.signature(text))
-                yield {"id": doc["id"], "source": name, "text": text}
+                assert sig is not None
+                sigs.append(sig)
+                yield {"id": doc_id, "source": name, "text": text}
 
     write_shards(survivors(), tmp, target_chars=1 << 62)
     is_dup = lsh_duplicates(np.stack(sigs)) if sigs else []
@@ -118,8 +152,9 @@ def main() -> None:
     ap.add_argument("--raw", type=Path, default=Path("data/raw"))
     ap.add_argument("--out", type=Path, default=Path("data/clean"))
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     args = ap.parse_args()
-    report = run(args.sources, args.raw, args.out, args.seed)
+    report = run(args.sources, args.raw, args.out, args.seed, args.workers)
     print(json.dumps(report, indent=1))
 
 

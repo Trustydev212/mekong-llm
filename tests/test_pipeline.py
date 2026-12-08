@@ -64,3 +64,12 @@ def test_split_is_deterministic() -> None:
     assert pipeline.is_val("fw2hq:abc") == pipeline.is_val("fw2hq:abc")
     share = sum(pipeline.is_val(f"doc:{i}") for i in range(20_000)) / 20_000
     assert 0.003 < share < 0.007
+
+
+def test_parallel_workers_give_identical_output(raw: Path) -> None:
+    serial = pipeline.run(["wiki", "fw2hq"], raw / "raw", raw / "serial", seed=0, workers=1)
+    parallel = pipeline.run(["wiki", "fw2hq"], raw / "raw", raw / "parallel", seed=0, workers=2)
+    assert serial == parallel
+    assert list(read_shards(raw / "serial" / "train")) == list(
+        read_shards(raw / "parallel" / "train")
+    )
