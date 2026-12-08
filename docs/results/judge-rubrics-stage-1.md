@@ -55,13 +55,20 @@ Next step (not done): make the rubrics stricter. Options are harsher anchors (a 
 ## Topic labels
 The judge is confident: the median probability of its chosen letter is 1.0. Spot checks were mostly right. One article about a Russian airport was labelled "politics & society" where "history & geography" fits better.
 
-## Scorer: more labels help classification, but the ranking result is not settled
-Hashed n-gram linear scorer (`mekong.data.quality`), trained for 30 epochs and tested on the same 3,000 held-out labels:
+## Scorer: the learning rate was wrong; with it fixed, more labels help
+Hashed n-gram linear scorer (`mekong.data.quality`), always tested on the same 3,000 held-out labels.
 
-| Train labels | Spearman | acc (≥3 vs <3) |
-|---:|---:|---:|
-| 3,000 | 0.639 | 0.673 |
-| 9,000 | 0.529 | 0.686 |
-| 27,000 | 0.574 | 0.725 |
+| Train labels | Optimizer | Spearman | acc (≥3 vs <3) |
+|---:|---|---:|---:|
+| 3,000 | Adam lr 0.05, 30 ep (old default) | 0.639 | 0.673 |
+| 27,000 | Adam lr 0.05, 30 ep | 0.574 | 0.725 |
+| 27,000 | Adam lr 0.05, 1 ep | 0.584 | 0.714 |
+| 3,000 | **Adam lr 0.005, 10 ep (new default)** | **0.740** | 0.748 |
+| 27,000 | **Adam lr 0.005, 10 ep** | **0.764** | 0.762 |
+| 27,000 | SGD lr 0.5, 10 ep | 0.766 | **0.800** |
 
-Accuracy rises with more labels. Spearman does not: it drops after 3,000 and stays below the 3,000 value. A fixed 30 epochs means 9× more update steps at 27,000 labels, so the suspected cause is overfitting of the 1M-bucket table. An epoch sweep is running to check.
+**First guess, ruled out:** too many update steps. One epoch on 27,000 labels did no better than 30 epochs.
+
+**Cause:** Adam's per-parameter step size gives every rare n-gram a near-full update, so at lr 0.05 the 1M-bucket table fills with noise.
+
+The fix landed before the scorer step of tonight's quality experiment ran (deviation logged in phase 05).
