@@ -56,3 +56,7 @@ Recipe: 2e8 tokens, lr 2e-3, warmup 200, bs 64, compile, seeds 0/1/2.
 
 ## Deviations log
 - (none yet)
+
+## Outcome (2026-12-09)
+- H1 fails: sub10 val-vimd +0.0046 (sub25 +0.0116). H2 holds: web +0.0055, wiki +0.0072.
+- Decision: spoken data is not a priority at this scale; record the null result. Gains appear only on translated speech (TED −0.015).

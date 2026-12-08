@@ -47,3 +47,8 @@ informal Vietnamese (forums, stories, news), hurting general text.
   0.05, 30 epochs) gave held-out Spearman 0.64 with 3,000 training labels; lr 0.005 / 10 epochs
   gave 0.74. The new defaults were chosen on that held-out set only, not on any experiment result,
   and patched into the VM's job-4 code copy (`/content/mekong4/src/mekong/data/quality.py`).
+
+## Outcome (2026-12-09)
+- H1 fails (wiki +0.037), H2 fails (web +0.077). Per the decision rule, the stage 0 data stays.
+- Judge check: 20 random labels read by eye. The extremes are plausible; the middle is noisy (see `docs/results/stage-1.md`).
+- Samples were read for seed 0 only. The edu model picks up the SEO explainer voice.

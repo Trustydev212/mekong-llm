@@ -32,3 +32,10 @@ Written down so we can score our own intuition afterwards. "Δ" is the change in
 - **sub25:** larger gain on val-vimd (≈ −0.022), but val-wiki worsens by about 0.012 (dose-response with a trade-off).
 - **Per region:** the gain is smallest for Central, because subtitles are written in standard (Northern-based) Vietnamese.
 - **val-ted and val-subs:** improve the most. These are in-domain or close to it (translated speech), so this is not evidence of naturalness.
+
+## Scored (2026-12-09 03:40, after results)
+Full tables: `docs/results/stage-1.md`.
+- **91M:** 0.7743, outside the predicted range (too pessimistic). The fit ignored the final low-lr stretch.
+- **Arms:** mean absolute error 0.006. qknorm ✓. gate −0.012 (under-predicted). n-gram −0.007 (over-predicted by 3×). muon −0.010 / normuon −0.013 (right sign, smaller). relu2 −0.005 (wrong sign, inside noise). The headline guess was half right: the optimizer wins, the n-gram memory does not.
+- **Quality filter:** wrong. wiki +0.037, web +0.077. Both H1 and H2 fail.
+- **Subtitles:** wrong on H1 (vimd +0.005, not −0.015); right on H2; right that TED and subtitles improve most; wrong that Central gains least (all regions move together).
