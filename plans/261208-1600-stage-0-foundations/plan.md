@@ -10,9 +10,9 @@
 | 02 | [Vietnamese text data](phase-02-vietnamese-text-data.md) | Claude + learner | Done (see docs/results/data-stage-0.md) |
 | 03 | [BPE tokenizer from scratch](phase-03-bpe-tokenizer-from-scratch.md) | Learner | Done (see docs/results/tokenizer-stage-0.md) |
 | 04 | [Token packing](phase-04-token-packing.md) | Claude | Done (213.7M train / 1.1M val tokens) |
-| 05 | [Transformer model](phase-05-transformer-model.md) | Learner | Todo |
-| 06 | [Training loop](phase-06-training-loop.md) | Learner + Claude | Todo |
-| 07 | [Evaluation and sampling](phase-07-evaluation-and-sampling.md) | Learner | Todo |
+| 05 | [Transformer model](phase-05-transformer-model.md) | Learner | Done |
+| 06 | [Training loop](phase-06-training-loop.md) | Learner + Claude | Done |
+| 07 | [Evaluation and sampling](phase-07-evaluation-and-sampling.md) | Learner | Done, gate passed (docs/results/stage-0.md) |
 
 **Rules for every phase**
 - One branch and one PR per phase; CI (ruff, mypy, pytest) must pass.

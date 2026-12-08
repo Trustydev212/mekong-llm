@@ -15,8 +15,8 @@ Every part is written by hand, so every part can be explained.
 
 | Stage | Size | Focus | Status |
 |---|---|---|---|
-| 0 | ~10M | Tokenizer, data pipeline, transformer, training loop | In progress |
-| 1 | ~100M | N-gram memory study, interpretability, first paper | Planned |
+| 0 | ~10M | Tokenizer, data pipeline, transformer, training loop | Done: 1.006 bpb ([results](docs/results/stage-0.md)) |
+| 1 | ~100M | N-gram memory study, interpretability, first paper | Next |
 | 2 | 10M–300M | Scaling laws, hyperparameter transfer, SFT | Planned |
 | 3 | ~1B | Multi-GPU training, efficiency | Needs compute grant |
 
