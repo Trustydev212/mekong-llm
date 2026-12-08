@@ -45,6 +45,10 @@ class TrainConfig:
     eval_tokens: int = 1_000_000
     compile: bool = False
     optimizer: str = "adamw"  # adamw | muon | normuon
+    # Annealing: for the last ``anneal_frac`` of steps, draw batches from ``anneal_data``
+    # instead (e.g. the highest-quality documents), while the lr decays to its floor.
+    anneal_data: str = ""
+    anneal_frac: float = 0.0
     device: str = "auto"  # "auto" picks CUDA when available
     model: GPTConfig = field(default_factory=GPTConfig)
 
@@ -52,10 +56,19 @@ class TrainConfig:
     def steps(self) -> int:
         return self.total_tokens // (self.batch_size * self.model.seq_len)
 
+    @property
+    def anneal_start(self) -> int:
+        """First step that reads from ``anneal_data`` (== steps when annealing is off)."""
+        if not self.anneal_data or self.anneal_frac <= 0:
+            return self.steps
+        return int(self.steps * (1 - self.anneal_frac))
+
 
 # Named model sizes. "100m" is ~91M params: GPT-2-small width/depth with SwiGLU at 8/3 * d_model.
 PRESETS: dict[str, GPTConfig] = {
     "10m": GPTConfig(),
+    # ~30M: a middle point between 10m and 100m for model-size curves.
+    "30m": GPTConfig(seq_len=1024, d_model=512, n_layer=8, n_head=8, ffn_hidden=1408),
     "100m": GPTConfig(seq_len=1024, d_model=768, n_layer=12, n_head=12, ffn_hidden=2048),
 }
 
@@ -129,18 +142,20 @@ def val_bytes_per_token(tok: BPETokenizer, tokens: np.ndarray) -> float:
     return float(lengths[tokens].mean())
 
 
-def save_checkpoint(path: Path, model: GPT, opt, step: int, cfg: TrainConfig, loader) -> None:
+def save_checkpoint(
+    path: Path, model: GPT, opt, step: int, cfg: TrainConfig, loader, anneal=None
+) -> None:
     tmp = path.with_suffix(".tmp")
-    torch.save(
-        {
-            "model": model.state_dict(),
-            "optimizer": opt.state_dict(),
-            "step": step,
-            "config": asdict(cfg),
-            "loader_rng": loader.gen.get_state(),
-        },
-        tmp,
-    )
+    state = {
+        "model": model.state_dict(),
+        "optimizer": opt.state_dict(),
+        "step": step,
+        "config": asdict(cfg),
+        "loader_rng": loader.gen.get_state(),
+    }
+    if anneal is not None:
+        state["anneal_rng"] = anneal.gen.get_state()
+    torch.save(state, tmp)
     tmp.replace(path)  # atomic: a crash never leaves a half-written checkpoint
 
 
@@ -162,6 +177,11 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
     check_meta(data, file_sha256(tok_path))
     tok = BPETokenizer.load(tok_path)
     train_windows = TokenWindows(data / "train.bin", cfg.model.seq_len, seed=cfg.seed)
+    anneal_windows = None
+    if cfg.anneal_start < cfg.steps:
+        check_meta(Path(cfg.anneal_data), file_sha256(tok_path))
+        anneal_path = Path(cfg.anneal_data) / "train.bin"
+        anneal_windows = TokenWindows(anneal_path, cfg.model.seq_len, seed=cfg.seed + 1)
     val_tokens = np.memmap(data / "val.bin", dtype=np.uint16, mode="r")
     bpt = val_bytes_per_token(tok, val_tokens)
 
@@ -174,6 +194,8 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["optimizer"])
         train_windows.gen.set_state(state["loader_rng"])
+        if anneal_windows is not None and "anneal_rng" in state:
+            anneal_windows.gen.set_state(state["anneal_rng"])
         step = state["step"]
     else:
         (run / "config.json").write_text(json.dumps(asdict(cfg), indent=1), encoding="utf-8")
@@ -187,7 +209,10 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
         lr = lr_at(step, cfg)
         for g in opt.param_groups:
             g["lr"] = lr
-        x, y = (t.to(device, non_blocking=True) for t in train_windows.batch(cfg.batch_size))
+        source = train_windows
+        if anneal_windows is not None and step >= cfg.anneal_start:
+            source = anneal_windows
+        x, y = (t.to(device, non_blocking=True) for t in source.batch(cfg.batch_size))
         with amp():
             loss = fwd(x, y)
         opt.zero_grad(set_to_none=True)
@@ -210,7 +235,7 @@ def train(cfg: TrainConfig, run: Path, resume: bool = False, max_steps: int | No
                 rec |= evaluate(
                     model, val_tokens, cfg.model.seq_len, cfg.eval_tokens, bpt, device, amp
                 )
-                save_checkpoint(ckpt, model, opt, step, cfg, train_windows)
+                save_checkpoint(ckpt, model, opt, step, cfg, train_windows, anneal_windows)
                 metrics = rec
             log.write(json.dumps(rec) + "\n")
             log.flush()
@@ -241,6 +266,8 @@ def main() -> None:
     ap.add_argument("--canon", action="store_true")
     ap.add_argument("--ngram-buckets", type=int, default=0)
     ap.add_argument("--mlp", choices=("swiglu", "relu2"), default="swiglu")
+    ap.add_argument("--anneal-data", default="", help="token dir for the final phase")
+    ap.add_argument("--anneal-frac", type=float, default=0.0, help="share of steps, e.g. 0.2")
     ap.add_argument(
         "--ffn-hidden", type=int, default=None, help="override, for equal-size baselines"
     )
@@ -265,6 +292,8 @@ def main() -> None:
         eval_every=args.eval_every,
         compile=args.compile,
         optimizer=args.optimizer,
+        anneal_data=args.anneal_data,
+        anneal_frac=args.anneal_frac,
         model=model_cfg,
     )
     if args.total_tokens:

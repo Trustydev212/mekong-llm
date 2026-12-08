@@ -82,3 +82,23 @@ def test_resume_with_muon_and_all_switches(
     full, split = last_record(tmp_path / "full"), last_record(tmp_path / "split")
     assert math.isfinite(full["val_loss"])
     assert split["loss"] == pytest.approx(full["loss"], rel=1e-5)
+
+
+def test_anneal_switches_data_and_resumes_exactly(setup: TrainConfig, tmp_path: Path) -> None:
+    from mekong.tokenizer.bpe import BPETokenizer
+
+    tok = BPETokenizer.load(Path(setup.tokenizer))
+    anneal = tmp_path / "anneal"
+    pack(["Mê Kông chảy qua sáu nước, đổ ra biển Đông."] * 40, tok, anneal / "train.bin")
+    meta = (Path(setup.data) / "meta.json").read_text(encoding="utf-8")
+    (anneal / "meta.json").write_text(meta, encoding="utf-8")
+    cfg = replace(setup, anneal_data=str(anneal), anneal_frac=0.5)
+    assert cfg.anneal_start == 3 and setup.anneal_start == setup.steps == 6
+    train(cfg, tmp_path / "full")
+    train(cfg, tmp_path / "split", max_steps=2)  # resume before the switch...
+    train(cfg, tmp_path / "split", resume=True, max_steps=4)  # ...and after it
+    train(cfg, tmp_path / "split", resume=True)
+    full, split = last_record(tmp_path / "full"), last_record(tmp_path / "split")
+    assert split["loss"] == pytest.approx(full["loss"], rel=1e-5)
+    plain = train(setup, tmp_path / "plain")
+    assert full["loss"] != pytest.approx(plain["loss"], rel=1e-3)  # later batches differ
