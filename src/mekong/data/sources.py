@@ -50,4 +50,26 @@ SOURCES: dict[str, Source] = {
         extra_columns=("url", "title"),
         check_function_words=False,
     ),
+    # Spoken-register sources, read from OPUS zips by mekong.data.opus_subtitles (the
+    # HF fields below are unused). Licence status is unclear (subtitles) or
+    # non-commercial (TED), so they are for internal experiments only: never in a
+    # released model or dataset.
+    "subs": Source(
+        name="subs",
+        repo="OPUS OpenSubtitles v2024 raw/vi.zip",
+        glob="",
+        text_column="text",
+        id_column="id",
+        licence="unclear; internal research use only",
+        min_chars=2000,  # a film is tens of thousands of chars; shorter files are fragments
+    ),
+    "ted": Source(
+        name="ted",
+        repo="OPUS TED2020 v1 raw/vi.zip",
+        glob="",
+        text_column="text",
+        id_column="id",
+        licence="CC BY-NC-ND 4.0 (TED); evaluation only",
+        min_chars=1000,
+    ),
 }
