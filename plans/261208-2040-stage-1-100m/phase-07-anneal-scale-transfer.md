@@ -38,4 +38,10 @@ Fixed now, applied after reading phase-04:
 - **H2 fails:** keep the plain baseline, and record that the 10M win did not transfer.
 
 ## Deviations log
-- (none yet)
+- 2026-12-09 03:20: t-best flags from the rule: gate (−0.0119) and NorMuon (−0.0133; Muon −0.0096 dropped). Command: `--attn-gate --optimizer normuon`.
+- 2026-12-09 04:10: aedu-s1 ran out of GPU memory at step 1000 (7 runs launched at once). It was resumed from its step-1000 checkpoint, which first needed a trainer fix: generator states had been loaded onto the GPU. Data order is unchanged on resume.
+- 2026-12-09 04:10: the final val_bpb of aedu s0/s2, amix and s30m were seen before this entry. t-base was seen at step 2000 only; t-best not at all.
+- H2 interpretation, fixed now: "the 10M gain of the same flags" = sum of the single-flag gains = −0.0252 (the combination was not run at 10M). H2 holds if t-best − t-base ≤ −0.0126.
+- H1 is moot. The edu arm had no wiki gain to keep (+0.037), so H1 fails by construction. aedu is still reported against base.
+- Prediction before the transfer result: t-best − t-base ≈ −0.015 (range −0.025 to −0.005). 55% that H2 holds. Gains from optimizer changes tend to shrink with scale.
+- Size-curve prediction from the three points (trainer eval, exact 3-parameter fit, unstable): 300M at 20 tokens/param ≈ 0.68–0.70 bpb (fit E=0.434, α=0.22; pure power law 0.677).
