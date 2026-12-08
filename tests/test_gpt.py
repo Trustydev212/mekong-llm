@@ -74,3 +74,11 @@ def test_generate_appends_tokens() -> None:
     model = GPT(TINY).eval()
     out = model.generate(torch.zeros(2, 3, dtype=torch.long), max_new=5, top_k=10)
     assert out.shape == (2, 8)
+
+
+def test_100m_preset_size_and_head_dim() -> None:
+    from mekong.train.trainer import PRESETS
+
+    c = PRESETS["100m"]
+    assert 90e6 < expected_params(c) < 92e6
+    assert c.d_model % c.n_head == 0 and (c.d_model // c.n_head) % 2 == 0  # RoPE needs even dims

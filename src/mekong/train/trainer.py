@@ -51,6 +51,13 @@ class TrainConfig:
         return self.total_tokens // (self.batch_size * self.model.seq_len)
 
 
+# Named model sizes. "100m" is ~91M params: GPT-2-small width/depth with SwiGLU at 8/3 * d_model.
+PRESETS: dict[str, GPTConfig] = {
+    "10m": GPTConfig(),
+    "100m": GPTConfig(seq_len=1024, d_model=768, n_layer=12, n_head=12, ffn_hidden=2048),
+}
+
+
 def lr_at(step: int, cfg: TrainConfig) -> float:
     """Linear warmup, then cosine decay to ``min_lr_ratio * lr``."""
     if step < cfg.warmup_steps:
@@ -206,8 +213,23 @@ def main() -> None:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--total-tokens", type=float, default=None)
     ap.add_argument("--compile", action="store_true")
+    ap.add_argument("--preset", choices=sorted(PRESETS), default="10m")
+    ap.add_argument("--data", default=TrainConfig.data)
+    ap.add_argument("--batch-size", type=int, default=TrainConfig.batch_size)
+    ap.add_argument("--lr", type=float, default=TrainConfig.lr)
+    ap.add_argument("--warmup-steps", type=int, default=TrainConfig.warmup_steps)
+    ap.add_argument("--eval-every", type=int, default=TrainConfig.eval_every)
     args = ap.parse_args()
-    cfg = TrainConfig(seed=args.seed, compile=args.compile)
+    cfg = TrainConfig(
+        data=args.data,
+        seed=args.seed,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        warmup_steps=args.warmup_steps,
+        eval_every=args.eval_every,
+        compile=args.compile,
+        model=PRESETS[args.preset],
+    )
     if args.total_tokens:
         cfg.total_tokens = int(args.total_tokens)
     train(cfg, args.run, resume=args.resume)
