@@ -15,7 +15,10 @@ import gzip
 import hashlib
 import json
 import random
+from collections import deque
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
 
 from mekong.data.sources import SOURCES, Source
@@ -32,23 +35,40 @@ def list_files(source: Source, seed: int) -> list[str]:
     return files
 
 
-def iter_documents(source: Source, seed: int) -> Iterator[dict[str, object]]:
-    """Yield documents as dicts with id, text, source and extra metadata."""
+def iter_documents(source: Source, seed: int, prefetch: int = 6) -> Iterator[dict[str, object]]:
+    """Yield documents as dicts with id, text, source and extra metadata.
+
+    Up to ``prefetch`` files download at once (only the needed columns, with coalesced
+    range reads), but documents come out in file order, so the result never depends on
+    network timing.
+    """
     import pyarrow.parquet as pq
     from huggingface_hub import HfFileSystem
 
-    fs = HfFileSystem()
     cols = [source.id_column, source.text_column, *source.extra_columns]
-    for path in list_files(source, seed):
-        with fs.open(path, "rb", block_size=8 << 20) as f:
-            pf = pq.ParquetFile(f)
-            for rg in range(pf.num_row_groups):
-                for row in pf.read_row_group(rg, columns=cols).to_pylist():
-                    doc = {k: row[k] for k in source.extra_columns}
-                    doc["id"] = f"{source.name}:{row[source.id_column]}"
-                    doc["text"] = row[source.text_column]
-                    doc["source"] = source.name
-                    yield doc
+
+    def load(path: str) -> list[dict[str, object]]:
+        return pq.read_table(path, columns=cols, filesystem=HfFileSystem()).to_pylist()
+
+    files = iter(list_files(source, seed))
+    pool = ThreadPoolExecutor(max_workers=prefetch)
+    pending: deque[Future[list[dict[str, object]]]] = deque(
+        pool.submit(load, f) for f in islice(files, prefetch)
+    )
+    try:
+        while pending:
+            rows = pending.popleft().result()
+            nxt = next(files, None)
+            if nxt is not None:
+                pending.append(pool.submit(load, nxt))
+            for row in rows:
+                doc = {k: row[k] for k in source.extra_columns}
+                doc["id"] = f"{source.name}:{row[source.id_column]}"
+                doc["text"] = row[source.text_column]
+                doc["source"] = source.name
+                yield doc
+    finally:  # stop early (target reached) without waiting for queued downloads
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def write_shards(
