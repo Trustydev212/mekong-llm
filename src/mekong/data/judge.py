@@ -13,12 +13,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
 import torch
 
 from mekong.data.download import read_shards
+
+# transformers may fetch optimized kernels from the Hub; they need triton, which Windows lacks,
+# and plain PyTorch attention is fast enough for scoring.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
 
 JUDGE = "Qwen/Qwen3-4B-Instruct-2507"
 MAX_CHARS = 2000
