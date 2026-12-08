@@ -1,0 +1,10 @@
+{
+ "vocab_size": 16384,
+ "train_docs": 26734,
+ "train_chars": 99688465,
+ "train_seconds": 25.6,
+ "seed": 0,
+ "tokens_per_word": 1.2299,
+ "bytes_per_token": 4.8791,
+ "single_token_syllables": 0.9759
+}
