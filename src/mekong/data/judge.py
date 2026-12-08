@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import json
 import os
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -88,8 +89,12 @@ def batched(items: list, size: int) -> Iterator[list]:
         yield items[i : i + size]
 
 
-@torch.no_grad()
 def judge_scores(texts: list[str], batch_size: int = 8) -> list[float]:
+    return [s for part in iter_scores(texts, batch_size) for s in part]
+
+
+def iter_scores(texts: list[str], batch_size: int = 8) -> Iterator[list[float]]:
+    """Scores batch by batch, so long runs can save and report progress as they go."""
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(JUDGE)
@@ -97,7 +102,6 @@ def judge_scores(texts: list[str], batch_size: int = 8) -> list[float]:
     model = AutoModelForCausalLM.from_pretrained(JUDGE, dtype=torch.bfloat16, device_map="cuda")
     digit_ids = [tok.convert_tokens_to_ids(str(d)) for d in range(6)]
     values = torch.arange(6, dtype=torch.float32)
-    scores: list[float] = []
     for batch in batched(texts, batch_size):
         prompts = [
             tok.apply_chat_template(
@@ -109,10 +113,11 @@ def judge_scores(texts: list[str], batch_size: int = 8) -> list[float]:
         ]
         enc = tok(prompts, return_tensors="pt", padding=True).to("cuda")
         # logits_to_keep=1: only the last position, not a [B, T, 151k] tensor
-        logits = model(**enc, use_cache=False, logits_to_keep=1).logits[:, -1, digit_ids].float()
+        with torch.inference_mode():  # inside the loop: a generator outlives a decorator's scope
+            out = model(**enc, use_cache=False, logits_to_keep=1)
+        logits = out.logits[:, -1, digit_ids].float()
         probs = logits.softmax(-1).cpu()
-        scores.extend((probs @ values).tolist())
-    return scores
+        yield (probs @ values).tolist()
 
 
 def main() -> None:
@@ -128,13 +133,33 @@ def main() -> None:
         docs = sample_token_docs(args.tokens, args.tokenizer, args.n, args.seed)
     else:
         docs = sample_docs(args.data, args.n, args.seed)
-    scores = judge_scores([str(d["text"]) for d in docs])
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    with args.out.open("w", encoding="utf-8") as f:
-        for d, s in zip(docs, scores, strict=True):
-            row = {"id": d["id"], "source": d["source"], "score": round(s, 4), "text": d["text"]}
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    print(f"labelled {len(docs)} docs -> {args.out}")
+    done = set()
+    if args.out.exists():  # resume: keep what an interrupted run already labelled
+        done = {json.loads(line)["id"] for line in args.out.open(encoding="utf-8")}
+    todo = [d for d in docs if d["id"] not in done]
+    print(f"{len(done)} already labelled, {len(todo)} to go", flush=True)
+    start, n_done, total = time.time(), 0, 0.0
+    with args.out.open("a", encoding="utf-8") as f:
+        batches = zip(batched(todo, 8), iter_scores([str(d["text"]) for d in todo]), strict=True)
+        for i, (batch, scores) in enumerate(batches):
+            for d, sc in zip(batch, scores, strict=True):
+                row = {"id": d["id"], "source": d["source"], "score": round(sc, 4)}
+                row["text"] = d["text"]
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            f.flush()
+            n_done += len(batch)
+            total += sum(scores)
+            if i % 10 == 0:
+                rate = n_done / (time.time() - start)
+                eta = (len(todo) - n_done) / rate / 60
+                snippet = " ".join(str(batch[0]["text"]).split())[:70]
+                print(
+                    f"{len(done) + n_done:>6}/{len(docs)}  {rate:4.1f} docs/s  ETA {eta:5.0f} min  "
+                    f"mean {total / n_done:.2f} | {scores[0]:.1f} <- {snippet}",
+                    flush=True,
+                )
+    print(f"labelled {len(done) + n_done} docs -> {args.out}")
 
 
 if __name__ == "__main__":
