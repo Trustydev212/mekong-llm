@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv*/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Data, checkpoints, runs (never commit)
+data/
+checkpoints/
+runs/
+wandb/
+*.pt
+*.safetensors
+*.bin
+*.npy
+*.npz
+
+# Secrets
+.env
+.env.*
+*.key
+credentials*.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
