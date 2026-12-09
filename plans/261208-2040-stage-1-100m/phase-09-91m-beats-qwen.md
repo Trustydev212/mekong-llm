@@ -55,4 +55,5 @@ Its recipe is fixed by rules, applied on the VM by a script (`decide_long_run.py
   - Val bpb 0.73 (range 0.71–0.75).
 
 ## Deviations log
-- (none yet)
+- 13:00: Qwen2.5-0.5B and Qwen3-0.6B are scored on the home GPU (same scorer, full sets) to save A100 time. The 91M runs are scored on the VM.
+- 13:00: the long run uses `--eval-every 1000` (checkpoint every ~65M tokens). The HF push stays every 30 min. If compute units fall below 12, the babysitter pushes the checkpoint and stops the VM; the run then resumes from HF on a new VM.
