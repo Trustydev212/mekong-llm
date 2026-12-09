@@ -143,5 +143,19 @@ They use the trainer's own validation, so the base comparison is the trainer-eva
 - **At 10M the benchmarks cannot separate data or architecture arms.** Every arm is within noise
   of base. Data experiments that target "smartness" need ≥ 91M models; at 10M the discourse and minimal-pair
   tests remain the usable proxies.
-- No reference yet for open models of the same size under this exact scorer (e.g. Qwen2.5-0.5B). It is needed before
-  any "better than X" claim.
+
+### Reference models, same prompts and scorer (acc)
+
+| Model | Params | Languages | Belebele | HellaSwag-vi | INCLUDE-vi | XCOPA-vi |
+|---|---|---|---|---|---|---|
+| Mekong 91M | 91M | vi only, ~2B tokens | 30.8 | 29.5 | **32.2** | **60.0** |
+| NlpHUST/gpt2-vietnamese | 124M | vi only (OSCAR) | 29.0 | 30.0 | 32.4 | 58.6 |
+| Qwen/Qwen2.5-0.5B | 494M | multilingual, ~18T tokens | **35.9** | **31.4** (norm 34.7) | 28.4 | 58.0 |
+
+- **Mekong 91M ties the same-class Vietnamese model.** gpt2-vietnamese is 36% larger, and every
+  difference is within noise.
+- **Qwen2.5-0.5B is 5× larger and saw ~9,000× more tokens.** It leads on reading comprehension (+5)
+  and on HellaSwag. It does **not** lead on the native Vietnamese exam questions (28.4 vs 32.2). The
+  INCLUDE gap is about 1.4 standard errors of a difference, so it is a hint, not a result: local knowledge may
+  favour Vietnamese-only training.
+- Fair comparisons must state parameters and training tokens; here neither reference matches us on both.
