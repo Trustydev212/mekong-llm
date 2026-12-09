@@ -45,3 +45,19 @@ Fixed now, applied after reading phase-04:
 - H1 is moot. The edu arm had no wiki gain to keep (+0.037), so H1 fails by construction. aedu is still reported against base.
 - Prediction before the transfer result: t-best − t-base ≈ −0.015 (range −0.025 to −0.005). 55% that H2 holds. Gains from optimizer changes tend to shrink with scale.
 - Size-curve prediction from the three points (trainer eval, exact 3-parameter fit, unstable): 300M at 20 tokens/param ≈ 0.68–0.70 bpb (fit E=0.434, α=0.22; pure power law 0.677).
+
+## Outcome: H2 (re-run, 2026-12-09 15:00)
+
+| Arm | seed 0 | seed 1 | Mean |
+|---|---|---|---|
+| t-base | 0.8694 | 0.8703 | 0.8698 |
+| t-best (`--attn-gate --optimizer normuon`) | 0.8348 | 0.8350 | 0.8349 |
+
+- **Result:** Δ = **−0.0349**, so **H2 holds**: the bar was ≤ −0.0126.
+  - The prediction (−0.015) was far too cautious.
+  - The seed spread is 0.001, so this is not noise.
+- **Compute multiplier at 91M:** 2.06–2.28x per FLOP (power-law vs exact fit), against 1.24x at 10M. The gain *grew* with scale here.
+- **Caveats:**
+  - **Wall-clock:** NorMuon runs at 190k vs 249k tok/s, 24% fewer tokens per second, so the wall-clock multiplier is about 1.74x.
+  - **Run length:** 3e8 tokens is only 3.3 tokens/parameter. New optimizers often help most early in training. The 8e9-token long run will show whether the gain survives a full run.
+- **Decision (pre-registered):** the long run uses `--attn-gate --optimizer normuon`.
