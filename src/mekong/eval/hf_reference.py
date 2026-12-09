@@ -23,7 +23,7 @@ class HFTokenizer:
         # Some tokenizers declare a separator the model has no embedding for
         # (NlpHUST/gpt2-vietnamese: id 50257 with 50,257 rows), so take the first id that exists.
         names = ("<|endoftext|>", "<s>")
-        cands = [tok.bos_token_id, tok.eos_token_id, *map(tok.convert_tokens_to_ids, names)]
+        cands = [tok.bos_token_id, tok.eos_token_id] + [tok.convert_tokens_to_ids(n) for n in names]
         sep = next(c for c in cands if c is not None and 0 <= c < vocab_size)
         self.special_ids = {"<|eos|>": sep}
 
