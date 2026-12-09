@@ -33,16 +33,27 @@ class HFModel(torch.nn.Module):
     def __init__(self, model) -> None:
         super().__init__()
         self.model = model
+        cfg = model.config
+        self.max_len = getattr(cfg, "n_positions", None) or getattr(
+            cfg, "max_position_embeddings", 4096
+        )
 
     def forward(self, idx: torch.Tensor) -> torch.Tensor:
-        return self.model(input_ids=idx).logits
+        # Longer than the model's positions (GPT-2: 1,024): read the last max_len tokens and pad
+        # the front of the logits, so the scored positions (the answer, at the end) still line up.
+        t = idx.shape[1]
+        if t <= self.max_len:
+            return self.model(input_ids=idx).logits
+        tail = self.model(input_ids=idx[:, -self.max_len :]).logits
+        pad = tail.new_zeros(idx.shape[0], t - self.max_len, tail.shape[-1])
+        return torch.cat([pad, tail], dim=1)
 
 
 def load(name: str, device: torch.device) -> tuple[HFModel, HFTokenizer]:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
-    model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=dtype)
+    model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype)
     model = model.to(device).eval()  # type: ignore[arg-type]
     return HFModel(model), HFTokenizer(AutoTokenizer.from_pretrained(name))
 
