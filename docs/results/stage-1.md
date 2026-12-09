@@ -105,7 +105,23 @@ second test that does not depend on genre (`mekong.eval.minimal_pairs`, BLiMP-st
 - The 91M model gains most on word order and classifiers: the edits that need context, not spelling.
 - Limit: the test is too easy (ceiling). A harder Vietnamese benchmark is still needed.
 
-## Follow-up (job 6, running)
+## Follow-up (job 6): partly lost
 
-Annealing (last 20% of steps on edu / edu+subtitles), a 30M point for the size curve, and the 91M
-transfer check. Results will be added here.
+The Colab VM was reclaimed before `results6.zip` was fetched (the babysitter died on a network
+error at 05:13 and nothing restarted it). The values below come from progress checks made during the run.
+They use the trainer's own validation, so the base comparison is the trainer-eval mean of base: 0.9873.
+
+| Arm | Final val bpb (trainer eval) | Δ vs base | Minimal pairs (all) |
+|---|---|---|---|
+| aedu (last 20% of steps on edu data), seeds 0, 2 | 1.0020, 0.9990 | **+0.013** | 98.5% |
+| amix (last 20% on edu + 25% subtitles), seeds 0–2 | 1.0071, 1.0060, 1.0030 | **+0.018** | 98.6% |
+| s30m (30M, 6e8 tokens) | 0.8692 | | 99.0% |
+| t-base 91M, 3e8 tokens, seed 0 | 0.8687 | | |
+
+- **Annealing on edu data also hurts bpb, but far less than hard filtering** (+0.013 vs +0.074),
+  and minimal pairs stay at base level. H1 of phase 07 is moot (no wiki gain existed to keep).
+- **aedu seed 1** ran out of GPU memory at step 1000 and was resumed; its final value was lost with the VM.
+- **Size curve** (trainer eval, ~20 tokens per parameter): 10M 0.987, 30M 0.869, 91M 0.774. An exact
+  3-point fit of `E + A·N^-α` gives E = 0.43, α = 0.22, and predicts about 0.70 for 300M (0.68 from a pure power law).
+- **The transfer check** (t-base vs gate + NorMuon at 91M) was lost before t-best finished. It is
+  being re-run on a fresh VM, 2 seeds each.
