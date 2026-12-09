@@ -37,7 +37,7 @@ class HFModel(torch.nn.Module):
         super().__init__()
         self.model = model
         cfg = model.config
-        self.max_len = getattr(cfg, "n_positions", None) or getattr(
+        self.max_len: int = getattr(cfg, "n_positions", None) or getattr(
             cfg, "max_position_embeddings", 4096
         )
 
