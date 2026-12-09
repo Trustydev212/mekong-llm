@@ -126,6 +126,63 @@ They use the trainer's own validation, so the base comparison is the trainer-eva
 - **The transfer check** (t-base vs gate + NorMuon at 91M) was lost before t-best finished. It is
   being re-run on a fresh VM, 2 seeds each.
 
+## Every arm as a compute multiplier
+
+`mekong.eval.compute_multiplier` converts a bpb delta at 10M into "how much more compute the 10M base
+would need to match it". It uses the measured size curve (10M, 30M, 91M at about 20 tokens per parameter;
+C = 6·N·D = 1.2e16, 1.1e17, 1.1e18 FLOPs).
+
+**Two fits of the curve:**
+- Exact fit of E + B·C^-β: E = 0.488, β = 0.123.
+- Pure power law through the two smallest points: β = 0.058.
+
+The two fits agree within 0.02x on every arm, so the conversion does not hinge on the fit.
+
+| Arm | Δ val | Compute multiplier |
+|---|---|---|
+| normuon | −0.0133 | **1.24x** |
+| gate | −0.0119 | **1.22x** |
+| muon | −0.0096 | 1.17x |
+| ngram | −0.0070 | 1.12x |
+| relu2 | −0.0051 | 1.09x |
+| canon | −0.0044 | 1.07x |
+| vres | −0.0041 | 1.07x |
+| qknorm | −0.0036 | 1.06x |
+| *noise floor (0.009)* | | *1.16x* |
+| aedu (anneal on edu) | +0.013 | 0.81x |
+| edu hard filter | +0.074 | 0.33x |
+
+**What this changes:**
+- **Smallest detectable gain at 10M:** with 3 seeds and the 0.009 floor, the smallest detectable gain is
+  about 1.16x compute. Published single tricks are often worth 1.05–1.2x, so most of them are invisible at
+  this setup. Finding small "engine" gains needs a lower noise floor: more seeds, a larger validation set,
+  or longer runs.
+- **These are 10M numbers.** Many tricks shrink with scale, and the 91M transfer check (phase 07) measures
+  exactly that. Gains of different arms are not assumed to multiply when combined.
+- **Hard edu filtering is worth 0.33x compute in web bpb:** two thirds of the training compute thrown away by
+  this measure. Whether it buys benchmark ability instead is the question of phase 09.
+
+## How to read comparisons with released models
+
+Our models are trained with a tiny fraction of the compute of the models we compare against:
+
+| Model | Training compute (6·N·D) |
+|---|---|
+| Our 91M | 1.1e18 FLOPs |
+| Planned long run | 4.4e18 FLOPs |
+| Qwen2.5-0.5B (about 18T tokens) | about 5e22 FLOPs, ~10,000x more |
+
+The comparisons are also uneven in other ways:
+- Those models are multilingual; ours sees only Vietnamese.
+- Our recipe borrows techniques published after some of those models were trained.
+
+**A win over them is therefore not by itself evidence of a better model or recipe.** A result counts as
+evidence of quality only if all of these hold:
+1. It holds against our own baseline trained with the same compute and data, the only clean control.
+2. It holds on benchmarks that were not used to choose the recipe.
+3. Generated text, read by a person, agrees with the numbers.
+4. It is reported per unit of compute, not only as raw score.
+
 ## Vietnamese benchmarks (zero-shot, options scored as text)
 
 `mekong.eval.benchmarks` + `mekong.eval.multiple_choice`. acc / acc_norm (length-normalised). HellaSwag: first 2,000 items.
