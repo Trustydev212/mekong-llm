@@ -126,6 +126,29 @@ They use the trainer's own validation, so the base comparison is the trainer-eva
 - **The transfer check** (t-base vs gate + NorMuon at 91M) was lost before t-best finished. It is
   being re-run on a fresh VM, 2 seeds each.
 
+## Discourse test (stage-1 validation, 1,000 items per kind)
+
+The test has three kinds of item:
+- `next`: pick the true next sentence over a random sentence from another document.
+- `same`: pick the true next sentence over a sentence from later in the same document.
+- `order`: pick the true order of two adjacent sentences.
+
+Chance is 50% for all three. `next` and `same` are scored with PMI. One standard error is about 1.5 points.
+
+| Model | next | same | order |
+|---|---|---|---|
+| 10M base (3 seeds) | 97.6 | 62.3 | 57.1 |
+| 10M edu (3 seeds) | **95.4** | 62.0 | 55.5 |
+| 10M gate / normuon (3 seeds) | 97.4 / 97.9 | 62.1 / 62.8 | 59.3 / 58.2 |
+| 10M aedu (2) / amix (3) | 96.7 / 97.1 | 61.9 / 61.7 | 58.3 / 56.9 |
+| 30M | 98.3 | 62.5 | 56.6 |
+| 91M | **99.0** | **65.5** | **63.4** |
+
+- **Scale is the only clear signal.** The 10M arms are within noise of each other. Hard edu filtering is the
+  one exception: it is again worst on `next`, as in the stage-0 pilot.
+- **`same` and `order` are far from solved** even at 91M (65%, 63%). Following a document's thread is where
+  small models are weakest, and where this test still has headroom to measure future gains.
+
 ## Every arm as a compute multiplier
 
 `mekong.eval.compute_multiplier` converts a bpb delta at 10M into "how much more compute the 10M base
