@@ -18,9 +18,12 @@ import torch
 class HFTokenizer:
     """What our scorers use: ``encode`` (no special tokens) and the separator id."""
 
-    def __init__(self, tok) -> None:
+    def __init__(self, tok, vocab_size: int) -> None:
         self.tok = tok
-        sep = tok.bos_token_id if tok.bos_token_id is not None else tok.eos_token_id
+        # Some tokenizers declare a separator the model has no embedding for
+        # (NlpHUST/gpt2-vietnamese: id 50257 with 50,257 rows), so take the first id that exists.
+        cands = [tok.bos_token_id, tok.eos_token_id, tok.convert_tokens_to_ids("<|endoftext|>")]
+        sep = next(c for c in cands if c is not None and 0 <= c < vocab_size)
         self.special_ids = {"<|eos|>": sep}
 
     def encode(self, text: str) -> list[int]:
@@ -55,7 +58,8 @@ def load(name: str, device: torch.device) -> tuple[HFModel, HFTokenizer]:
     dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
     model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype)
     model = model.to(device).eval()  # type: ignore[arg-type]
-    return HFModel(model), HFTokenizer(AutoTokenizer.from_pretrained(name))
+    tok = HFTokenizer(AutoTokenizer.from_pretrained(name), model.config.vocab_size)
+    return HFModel(model), tok
 
 
 def main() -> None:
