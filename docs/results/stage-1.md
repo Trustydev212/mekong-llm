@@ -125,3 +125,23 @@ They use the trainer's own validation, so the base comparison is the trainer-eva
   3-point fit of `E + A·N^-α` gives E = 0.43, α = 0.22, and predicts about 0.70 for 300M (0.68 from a pure power law).
 - **The transfer check** (t-base vs gate + NorMuon at 91M) was lost before t-best finished. It is
   being re-run on a fresh VM, 2 seeds each.
+
+## Vietnamese benchmarks (zero-shot, options scored as text)
+
+`mekong.eval.benchmarks` + `mekong.eval.multiple_choice`. acc / acc_norm (length-normalised). HellaSwag: first 2,000 items.
+
+| Model | Belebele (25%) | HellaSwag-vi (25%) | INCLUDE-vi (25%) | XCOPA-vi (50%) |
+|---|---|---|---|---|
+| 10M base (3 seeds) | 28.3 / 26.9 | 27.3 / 26.3 | 28.2 / 26.5 | 54.9 / 51.1 |
+| 10M edu (3 seeds) | 27.3 / 27.1 | 27.4 / 26.8 | 29.3 / 26.2 | 55.9 / 53.0 |
+| 30M | 28.4 / 27.6 | 27.7 / 26.9 | 30.4 / 27.8 | 57.6 / 52.8 |
+| **91M** | **30.8 / 29.3** | **29.5 / 29.6** | **32.2 / 31.5** | **60.0 / 57.0** |
+| One standard error | ±1.5 | ±1.0 | ±1.9 | ±2.2 |
+
+- **Only the 91M model is clearly above chance**: 3 to 5 standard errors on every benchmark.
+  Scores rise with size (10M → 30M → 91M) on all four.
+- **At 10M the benchmarks cannot separate data or architecture arms.** Every arm is within noise
+  of base. Data experiments that target "smartness" need ≥ 91M models; at 10M the discourse and minimal-pair
+  tests remain the usable proxies.
+- No reference yet for open models of the same size under this exact scorer (e.g. Qwen2.5-0.5B). It is needed before
+  any "better than X" claim.
