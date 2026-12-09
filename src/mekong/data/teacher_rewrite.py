@@ -34,7 +34,8 @@ _RULES = (
 STYLES: dict[str, str] = {
     "lecture": (
         "Dựa trên tài liệu dưới đây, hãy viết một bài giảng ngắn cho học sinh "
-        "trung học, khoảng 350 đến 500 từ: giải thích rõ các ý chính theo trình tự hợp lý, kèm ví dụ dễ hiểu. "
+        "trung học, khoảng 350 đến 500 từ: giải thích rõ các ý chính theo trình tự hợp lý, "
+        "kèm ví dụ dễ hiểu. "
     ),
     "qa": (
         "Dựa trên tài liệu dưới đây, hãy viết từ 3 đến 5 cặp hỏi–đáp giúp người đọc "
@@ -45,13 +46,29 @@ STYLES: dict[str, str] = {
         "Dựa trên tài liệu dưới đây, hãy tóm tắt các ý chính thành một đoạn văn "
         "mạch lạc, đủ ý, khoảng 150 đến 250 từ. "
     ),
+    # Instruction data where the answer is grounded in the passage the student also sees.
+    "tasks": (
+        "Đoạn văn dưới đây sẽ được đưa cho một trợ lý kèm theo yêu cầu của người dùng. "
+        "Hãy viết đúng 3 cặp yêu cầu–trả lời khác loại nhau, chọn trong các loại: tóm tắt ngắn, "
+        "trích một thông tin cụ thể, giải thích vì sao, liệt kê các ý, viết lại cho dễ hiểu, "
+        "đặt tiêu đề, trả lời câu hỏi đúng/sai có giải thích. Yêu cầu viết như người dùng thật, "
+        "có thể nhắc tới 'đoạn văn'. Câu trả lời chỉ dựa vào đoạn văn, ngắn gọn, đúng trọng tâm. "
+        "Nếu đoạn văn không đủ thông tin cho một yêu cầu thì đừng chọn yêu cầu đó. "
+        "Định dạng bắt buộc, lặp lại 3 lần:\n### Yêu cầu:\n...\n### Trả lời:\n...\n"
+    ),
 }
+
+_TASK_RULES = (
+    "Không bịa số liệu. Không nêu tên, địa chỉ, số điện thoại của cá nhân bình thường. "
+    "Viết bằng tiếng Việt chuẩn, có dấu đầy đủ."
+)
 
 
 def build_messages(style: str, text: str) -> list[dict[str, str]]:
     """Chat messages asking the teacher to rewrite ``text`` in ``style``."""
     body = text.strip()[:MAX_SOURCE_CHARS]
-    prompt = STYLES[style] + _RULES + "\n\nTài liệu:\n<<<\n" + body + "\n>>>"
+    rules = _TASK_RULES if style == "tasks" else _RULES
+    prompt = STYLES[style] + rules + "\n\nTài liệu:\n<<<\n" + body + "\n>>>"
     return [{"role": "user", "content": prompt}]
 
 
@@ -92,7 +109,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--url", default="http://127.0.0.1:8091")
     ap.add_argument("--model", default="teacher", help="model name sent to the server")
-    ap.add_argument("--styles", default=",".join(STYLES))
+    ap.add_argument("--styles", default="lecture,qa,summary")
     ap.add_argument("--limit", type=int, default=10**9, help="max source docs")
     ap.add_argument("--parallel", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=1000)
