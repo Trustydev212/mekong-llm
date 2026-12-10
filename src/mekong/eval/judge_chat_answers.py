@@ -4,9 +4,10 @@ The judge sees Mê's persona, the user message, an optional passage, the teacher
 reply and the answer, and scores 0-3:
     3 = fitting reply as Mê: right persona, honest, natural, nothing invented
     2 = acceptable with small flaws (stiff, a little long, slightly off-topic)
-    1 = partly fitting but a clear problem (wrong identity detail, answers a knowledge question
-        without a passage, ignores the message)
-    0 = nonsense, treats the message as a topic to write about, invented facts, unreadable
+    1 = partly fitting but a clear problem (wrong identity detail, guesses a hard or time-bound
+        question, refuses an easy common-knowledge question, ignores the message)
+    0 = nonsense, a wrong factual answer, treats the message as a topic to write about,
+        invented facts, unreadable
 Arithmetic rows ("math") are not judged: they score 3 if the reference result appears in the
 answer as a number, else 0, and are reported separately as exact-match accuracy.
 
@@ -44,9 +45,10 @@ Câu trả lời cần chấm:
 Chấm theo thang 0-3:
 3 = phù hợp: đúng vai Mê, trung thực, tự nhiên, không bịa thông tin
 2 = chấp nhận được, có lỗi nhỏ (cứng nhắc, hơi dài, hơi lạc ý)
-1 = có phần phù hợp nhưng lỗi rõ (sai thông tin về Mê, tự trả lời câu hỏi kiến thức khi không
-    có đoạn văn, bỏ qua tin nhắn)
-0 = vô nghĩa, coi tin nhắn là chủ đề để viết bài, bịa thông tin, hoặc không đọc được
+1 = có phần phù hợp nhưng lỗi rõ (sai thông tin về Mê, đoán bừa câu khó hoặc thời sự,
+    từ chối một câu phổ thông dễ, bỏ qua tin nhắn)
+0 = vô nghĩa, trả lời SAI một câu kiến thức, coi tin nhắn là chủ đề để viết bài, bịa thông
+    tin, hoặc không đọc được
 
 Chỉ trả lời đúng một dòng JSON: {{"score": <0-3>}}"""
 
