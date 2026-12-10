@@ -28,10 +28,7 @@ _WORD = re.compile(r"\w+", re.UNICODE)
 _EDGE = "\"'“”‘’()[]{}*,;:!?…–-"
 # Function words that say nothing about whether the answer covers the reference.
 _STOP = frozenset(
-    (
-        "và là của có cho các những được trong với một này đó không thì để từ khi đã cũng như "
-        "theo về tại vào ra lại nên nhưng hay hoặc mà rằng do bởi đến trên dưới sau trước"
-    ).split()
+    ["và", "là", "của", "có", "cho", "các", "những", "được", "trong", "với", "một", "này", "đó", "không", "thì", "để", "từ", "khi", "đã", "cũng", "như", "theo", "về", "tại", "vào", "ra", "lại", "nên", "nhưng", "hay", "hoặc", "mà", "rằng", "do", "bởi", "đến", "trên", "dưới", "sau", "trước"]
 )
 
 
