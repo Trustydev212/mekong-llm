@@ -10,6 +10,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import threading
@@ -20,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -32,6 +33,17 @@ MODES = {
     "creative": Settings(temperature=0.7, top_k=40),
 }
 RATE_N, RATE_WINDOW = 15, 300  # requests per IP per window (seconds)
+ASSETS = ("app.css", "app.js", "mascot.js")
+
+
+def versioned_index() -> str:
+    """index.html with a content hash on each asset URL, so a redeploy is never hidden by
+    browser or CDN caches holding the previous CSS/JS."""
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    for name in ASSETS:
+        digest = hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:10]
+        html = html.replace(f'/static/{name}"', f'/static/{name}?v={digest}"')
+    return html
 
 
 class ChatIn(BaseModel):
@@ -54,6 +66,7 @@ def create_app(engine: Engine, log_dir: Path | None, workers: int = 2) -> FastAP
     log_lock = threading.Lock()
     if log_dir is not None:
         log_dir.mkdir(parents=True, exist_ok=True)
+    index_html = versioned_index()
 
     def log(row: dict) -> None:
         if log_dir is None:
@@ -80,11 +93,13 @@ def create_app(engine: Engine, log_dir: Path | None, workers: int = 2) -> FastAP
             "default-src 'self'; style-src 'self' https://fonts.googleapis.com; "
             "font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'"
         )
+        if request.url.path.startswith("/static/") and "v" in request.query_params:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return resp
 
     @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def index() -> HTMLResponse:
+        return HTMLResponse(index_html, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/info")
     def info() -> dict:
