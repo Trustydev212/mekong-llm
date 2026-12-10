@@ -26,6 +26,14 @@
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
                   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
+  // Mascot "Mê": one SVG per spot, animated through a state class on its wrapper.
+  const STATES = ["is-idle", "is-thinking", "is-talking", "is-sad"];
+  const mood = (node, state) => { node.classList.remove(...STATES); node.classList.add(state); };
+  $("logo").innerHTML = mascotSVG(36);
+  $("heroMascot").innerHTML = mascotSVG(180, "Cá heo Mê vẫy chào");
+  $("dlgMascot").innerHTML = mascotSVG(56);
+  const logo = $("logo");
+
   // Consent notice, shown until acknowledged.
   if (!store.get("mekong-notice")) $("notice").hidden = false;
   $("noticeOk").addEventListener("click", () => { $("notice").hidden = true; store.set("mekong-notice", "1"); });
@@ -39,7 +47,7 @@
     box.classList.toggle("filled", n > 0);
     $("passageLabel").textContent = n ? "Đoạn văn đã thêm" : "Thêm đoạn văn";
     $("passageCount").textContent = n ? `${n.toLocaleString("vi-VN")}/4.000` : "";
-    q.placeholder = n ? "Hỏi về đoạn văn…" : "Hỏi gì đó (nên thêm đoạn văn để trả lời tốt hơn)…";
+    q.placeholder = n ? "Hỏi về đoạn văn…" : "Hỏi Mê điều gì đó…";
   };
   toggle.addEventListener("click", () => setOpen(body.hidden));
   passage.addEventListener("input", refreshPassage);
@@ -76,22 +84,29 @@
     const u = el("div", "msg user");
     if (text) u.append(el("div", "chip", "Kèm đoạn văn: " + text.slice(0, 80) + (text.length > 80 ? "…" : "")));
     u.append(el("div", "bubble", question));
-    const b = el("div", "msg bot"), bubble = el("div", "bubble caret");
-    b.append(el("div", "who", "Mekong 91M"), bubble);
+    const b = el("div", "msg bot"), av = el("div", "avatar is-thinking"), col = el("div", "bot-col");
+    const bubble = el("div", "bubble");
+    bubble.innerHTML = '<span class="dots" aria-label="Mê đang nghĩ"><i></i><i></i><i></i></span>';
+    av.innerHTML = mascotSVG(36); av.setAttribute("aria-hidden", "true");
+    col.append(el("div", "who", "Mê"), bubble);
+    b.append(av, col);
     thread.append(u, b); scrollDown();
+    mood(logo, "is-thinking");
     q.value = ""; grow(); setOpen(false);
 
     try {
-      await stream({ passage: text, question, mode }, bubble, b);
+      await stream({ passage: text, question, mode }, bubble, col, () => { mood(av, "is-talking"); mood(logo, "is-talking"); });
+      mood(av, "is-idle"); mood(logo, "is-idle");
     } catch (err) {
       bubble.classList.add("err");
       bubble.textContent = err.message || "Không kết nối được máy chủ.";
+      mood(av, "is-sad"); mood(logo, "is-idle");
     } finally {
-      bubble.classList.remove("caret"); busy = false; send.disabled = false; q.focus();
+      busy = false; send.disabled = false; q.focus();
     }
   });
 
-  async function stream(payload, bubble, wrap) {
+  async function stream(payload, bubble, wrap, onFirst) {
     const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     if (!res.ok) {
       let msg = "Có lỗi xảy ra, thử lại nhé.";
@@ -111,7 +126,7 @@
         if (!ev || !data) continue;
         const d = JSON.parse(data);
         if (ev === "meta") { id = d.id; if (d.cut) wrap.append(el("div", "warn", "Đoạn văn dài quá nên đã được cắt bớt phần cuối.")); }
-        else if (ev === "delta") { answer += d.t; bubble.textContent = answer; scrollDown(); }
+        else if (ev === "delta") { if (!answer) onFirst(); answer += d.t; bubble.textContent = answer; scrollDown(); }
         else if (ev === "done") { if (!answer.trim()) bubble.textContent = "(Mô hình không trả lời được câu này.)"; wrap.append(actions(id, answer, d.ms)); scrollDown(); }
       }
     }
@@ -145,15 +160,15 @@
     row.after(f); inp.focus();
   }
 
-  // Wake the model up while the visitor reads the page (the server may be asleep).
-  const hint = $("hint"), hintText = hint.textContent;
-  hint.textContent = "Đang đánh thức mô hình…";
+  // Wake the model up while the visitor reads the page; the status pill shows progress.
+  const status = $("status"), statusText = status.querySelector("span");
+  const setStatus = (cls, text) => { status.classList.remove("ok", "down"); if (cls) status.classList.add(cls); statusText.textContent = text; };
   (async () => {
     for (let i = 0; i < 40; i++) {
-      try { const r = await fetch("/api/info"); if (r.ok) { hint.textContent = hintText; return; } } catch {}
+      try { const r = await fetch("/api/info"); if (r.ok) { setStatus("ok", "Mê đang thức"); return; } } catch {}
       await new Promise((ok) => setTimeout(ok, 3000));
     }
-    hint.textContent = "Máy chủ chưa phản hồi, thử tải lại trang.";
+    setStatus("down", "Máy chủ chưa phản hồi");
   })();
 
   refreshPassage();

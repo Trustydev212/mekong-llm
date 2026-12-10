@@ -49,7 +49,7 @@ def main() -> None:
 
     (public / "static").mkdir(parents=True)
     shutil.copy2(STATIC / "index.html", public / "index.html")
-    for name in ("app.css", "app.js"):
+    for name in ("app.css", "app.js", "mascot.js"):
         shutil.copy2(STATIC / name, public / "static" / name)
     (public / "_headers").write_text(HEADERS, encoding="utf-8")
     print(f"staged model {args.checkpoint} -> {build}, assets -> {public}")
