@@ -27,6 +27,9 @@ Mê tại [chat.futrixapi.com](https://chat.futrixapi.com) và bấm 👍/👎 �
 - **Small first, then scale what works.** A method moves up the size ladder (10M → 30M → 91M →
   larger) only after it beats the noise floor at the smaller size.
 
+> **How we got here:** [The story of Mê, from 10M to 91M](docs/history.md): every experiment
+> that moved the numbers, the ones that failed, and how we decided what to try next.
+
 ## Current status
 
 | Step | Result | Details |
