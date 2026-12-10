@@ -23,6 +23,7 @@ import torch
 
 from mekong.data.sft_examples import Example, is_heldout, load_chat_examples, load_examples
 from mekong.model.gpt import GPT, GPTConfig
+from mekong.serve.grounded_decoding import Grounding
 from mekong.tokenizer.bpe import BPETokenizer
 from mekong.train.sft import REWRITES, SOURCES
 
@@ -35,8 +36,19 @@ def load_model(path: Path, device: torch.device) -> tuple[GPT, dict]:
 
 
 @torch.no_grad()
-def answer(model: GPT, tok: BPETokenizer, prompt: str, max_new: int, device) -> str:
-    """Greedy decode until <|eos|>, the next '### ' header, or max_new tokens."""
+def answer(
+    model: GPT,
+    tok: BPETokenizer,
+    prompt: str,
+    max_new: int,
+    device,
+    grounding: Grounding | None = None,
+) -> str:
+    """Greedy decode until <|eos|>, the next '### ' header, or max_new tokens.
+
+    With ``grounding``, the most likely token whose text keeps every number and mid-sentence
+    name copied from the source is taken (top 20 tried, then plain greedy as a fallback).
+    """
     eos = tok.special_ids["<|eos|>"]
     ids = tok.encode(prompt, bos=True)[-(model.cfg.seq_len - max_new) :]
     idx = torch.tensor([ids], device=device)
@@ -47,6 +59,11 @@ def answer(model: GPT, tok: BPETokenizer, prompt: str, max_new: int, device) -> 
         for t in set(out[-64:]):  # mild repetition penalty
             logits[t] = logits[t] / 1.3 if logits[t] > 0 else logits[t] * 1.3
         nxt = int(logits.argmax())
+        if grounding is not None and nxt != eos:
+            for t in torch.topk(logits, 20).indices.tolist():
+                if t == eos or grounding.ok(tok.decode([*out, t])):
+                    nxt = t
+                    break
         if nxt == eos:
             break
         out.append(nxt)
@@ -89,6 +106,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--max-new", type=int, default=200)
     ap.add_argument("--chat", type=Path, help="conversation rows; ask held-out ones instead")
+    ap.add_argument("--grounded", nargs="*", default=[], help="run names decoded with grounding")
     args = ap.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -101,7 +119,10 @@ def main() -> None:
             model, cfg = load_model(Path(path), device)
             tok = BPETokenizer.load(Path(cfg["tokenizer"]))
             for i, ex in enumerate(questions):
-                text = answer(model, tok, ex.prompt(), args.max_new, device)
+                ground = Grounding(ex.passage, ex.request) if name in args.grounded else None
+                if ex.passage == "":
+                    ground = None
+                text = answer(model, tok, ex.prompt(), args.max_new, device, ground)
                 row = {
                     "qid": i,
                     "run": name,
