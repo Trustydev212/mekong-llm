@@ -73,10 +73,10 @@ def build_messages(style: str, text: str) -> list[dict[str, str]]:
 
 
 def _chat(url: str, model: str, messages: list[dict[str, str]], max_tokens: int,
-          seed: int) -> dict:
+          seed: int, temperature: float = 0.7) -> dict:
     body = {
         "model": model, "messages": messages, "max_tokens": max_tokens,
-        "temperature": 0.7, "top_p": 0.8, "seed": seed,
+        "temperature": temperature, "top_p": 0.8, "seed": seed,
         # Qwen chat templates: answer directly, no hidden reasoning block.
         "chat_template_kwargs": {"enable_thinking": False},
     }

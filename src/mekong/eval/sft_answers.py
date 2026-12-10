@@ -1,0 +1,94 @@
+"""Generate answers to held-out grounded questions, for blind judging.
+
+Takes the first request of each held-out ``tasks`` document (documents never seen in
+SFT), asks every checkpoint in ``--runs`` with the passage in the prompt, and writes one
+row per (question, run). Decoding is greedy with a repetition guard so runs differ only
+by their weights.
+
+Usage:
+    python -m mekong.eval.sft_answers --runs base=runs/s1/long-dl/runs/long.pt \
+        sft=runs/sft/long-v1/checkpoint.pt --out runs/sft/answers.jsonl --n 200
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+from mekong.data.sft_examples import is_heldout, load_examples
+from mekong.model.gpt import GPT, GPTConfig
+from mekong.tokenizer.bpe import BPETokenizer
+from mekong.train.sft import REWRITES, SOURCES
+
+
+def load_model(path: Path, device: torch.device) -> tuple[GPT, dict]:
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    model = GPT(GPTConfig(**state["config"]["model"]))
+    model.load_state_dict({k: v.float() for k, v in state["model"].items()})
+    return model.to(device).eval(), state["config"]
+
+
+@torch.no_grad()
+def answer(model: GPT, tok: BPETokenizer, prompt: str, max_new: int, device) -> str:
+    """Greedy decode until <|eos|>, the next '### ' header, or max_new tokens."""
+    eos = tok.special_ids["<|eos|>"]
+    ids = tok.encode(prompt, bos=True)[-(model.cfg.seq_len - max_new) :]
+    idx = torch.tensor([ids], device=device)
+    out: list[int] = []
+    for _ in range(max_new):
+        with torch.autocast(device.type, dtype=torch.bfloat16):
+            logits = model(idx[:, -model.cfg.seq_len :])[0, -1].float()
+        for t in set(out[-64:]):  # mild repetition penalty
+            logits[t] = logits[t] / 1.3 if logits[t] > 0 else logits[t] * 1.3
+        nxt = int(logits.argmax())
+        if nxt == eos:
+            break
+        out.append(nxt)
+        idx = torch.cat([idx, torch.tensor([[nxt]], device=device)], dim=1)
+        if "\n### " in tok.decode(out[-8:]):
+            break
+    return tok.decode(out).split("\n### ")[0].strip()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--runs", nargs="+", required=True, help="name=checkpoint.pt")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--n", type=int, default=200)
+    ap.add_argument("--max-new", type=int, default=200)
+    args = ap.parse_args()
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    seen, questions = set(), []
+    for ex in load_examples(REWRITES, SOURCES):
+        if ex.kind == "tasks" and is_heldout(ex.doc_id) and ex.doc_id not in seen:
+            seen.add(ex.doc_id)
+            questions.append(ex)
+    questions = questions[: args.n]
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", encoding="utf-8") as f:
+        for spec in args.runs:
+            name, path = spec.split("=", 1)
+            model, cfg = load_model(Path(path), device)
+            tok = BPETokenizer.load(Path(cfg["tokenizer"]))
+            for i, ex in enumerate(questions):
+                text = answer(model, tok, ex.prompt(), args.max_new, device)
+                row = {
+                    "qid": i,
+                    "run": name,
+                    "doc_id": ex.doc_id,
+                    "passage": ex.passage,
+                    "request": ex.request,
+                    "reference": ex.answer,
+                    "answer": text,
+                }
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            print(f"{name}: {len(questions)} answers", flush=True)
+
+
+if __name__ == "__main__":
+    main()
