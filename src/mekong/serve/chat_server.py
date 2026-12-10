@@ -92,8 +92,10 @@ def create_app(engine: Engine, log_dir: Path | None, workers: int = 2) -> FastAP
 
     @app.post("/api/chat")
     def chat(body: ChatIn, request: Request) -> StreamingResponse:
-        ip = request.headers.get("cf-connecting-ip") or (
-            request.client.host if request.client else "?"
+        ip = (
+            request.headers.get("x-client-ip")
+            or request.headers.get("cf-connecting-ip")
+            or (request.client.host if request.client else "?")
         )
         if not allow(ip):
             raise HTTPException(429, "Bạn hỏi hơi nhanh, đợi vài phút rồi thử lại nhé.")
@@ -115,7 +117,7 @@ def create_app(engine: Engine, log_dir: Path | None, workers: int = 2) -> FastAP
                     parts.append(piece)
                     yield _sse("delta", {"t": piece})
                 ms = int((time.time() - start) * 1000)
-                yield _sse("done", {"ms": ms})
+                yield _sse("done", {"ms": ms, "answer": "".join(parts)})
                 log(
                     {
                         "type": "chat",

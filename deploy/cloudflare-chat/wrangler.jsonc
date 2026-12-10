@@ -4,21 +4,10 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
-  // Static UI served by the Worker itself; /api/* goes to the container.
+  // Static UI served by the Worker; /api/* runs the Worker, which proxies to the model.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "containers": [
-    {
-      "class_name": "ChatContainer",
-      "image": "./Dockerfile",
-      "image_build_context": "./build",
-      // One instance is plenty for a small group; it sleeps after 10 idle minutes.
-      "max_instances": 1,
-      "instance_type": { "vcpu": 2, "memory_mib": 6144, "disk_mb": 8000 }
-    }
-  ],
-  "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatContainer" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatContainer"] }],
-  "r2_buckets": [{ "binding": "LOGS", "bucket_name": "mekong-chat-logs" }],
-  // Filled in at deploy time with the chosen hostname.
-  "routes": [{ "pattern": "CHAT_HOSTNAME", "custom_domain": true }]
+  // The model runs on a private Hugging Face Space (free CPU). HF_TOKEN is a Worker secret.
+  "vars": { "BACKEND_URL": "https://trustydev-mekong-chat.hf.space" },
+  "d1_databases": [{ "binding": "DB", "database_name": "mekong-chat-logs", "database_id": "D1_DATABASE_ID" }],
+  "routes": [{ "pattern": "chat.futrixapi.com", "custom_domain": true }]
 }

@@ -1,5 +1,5 @@
 # CPU-only image for the mekong web chat API. Build context: ./build (made by stage_build.py).
-FROM --platform=linux/amd64 python:3.12-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app

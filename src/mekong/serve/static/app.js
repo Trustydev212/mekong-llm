@@ -149,7 +149,7 @@
   const hint = $("hint"), hintText = hint.textContent;
   hint.textContent = "Đang đánh thức mô hình…";
   (async () => {
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 40; i++) {
       try { const r = await fetch("/api/info"); if (r.ok) { hint.textContent = hintText; return; } } catch {}
       await new Promise((ok) => setTimeout(ok, 3000));
     }
