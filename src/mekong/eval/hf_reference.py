@@ -57,7 +57,7 @@ def load(name: str, device: torch.device) -> tuple[HFModel, HFTokenizer]:
 
     dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
     model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype)
-    model = model.to(device).eval()  # type: ignore[arg-type]
+    model = model.to(device).eval()  # type: ignore[arg-type,unused-ignore]
     tok = HFTokenizer(AutoTokenizer.from_pretrained(name), model.config.vocab_size)
     return HFModel(model), tok
 
