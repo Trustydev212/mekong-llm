@@ -71,7 +71,7 @@
     welcome.hidden = false; document.body.classList.remove("chatting"); mood("is-idle"); q.focus();
   });
 
-  const grow = () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 160) + "px"; };
+  const grow = () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 140) + "px"; };
   q.addEventListener("input", grow);
   q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
   const scrollDown = () => { thread.scrollTop = thread.scrollHeight; };
