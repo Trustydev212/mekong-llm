@@ -29,15 +29,21 @@ SOURCES = [TEACHER / "src-top1000.jsonl", TEACHER / "src-tasks3000.jsonl"]
 IGNORE = -100
 
 
-def encode(ex: Example, tok: BPETokenizer, seq_len: int) -> tuple[list[int], list[int]] | None:
-    """Return (inputs, targets) shifted by one, or None if the example does not fit."""
-    prompt = tok.encode(ex.prompt(), bos=True)
-    answer = tok.encode(ex.answer, eos=True)
+def encode_pair(
+    prompt_text: str, answer_text: str, tok: BPETokenizer, seq_len: int
+) -> tuple[list[int], list[int]] | None:
+    """Return (inputs, targets) shifted by one, prompt masked; None if it does not fit."""
+    prompt = tok.encode(prompt_text, bos=True)
+    answer = tok.encode(answer_text, eos=True)
     ids = prompt + answer
     if len(ids) - 1 > seq_len:
         return None
     labels = [IGNORE] * len(prompt) + answer
     return ids[:-1], labels[1:]
+
+
+def encode(ex: Example, tok: BPETokenizer, seq_len: int) -> tuple[list[int], list[int]] | None:
+    return encode_pair(ex.prompt(), ex.answer, tok, seq_len)
 
 
 def batches(data: list, batch_size: int, pad: int, rng: random.Random | None, device):

@@ -106,8 +106,13 @@ class Attention(nn.Module):
         cos: torch.Tensor,
         sin: torch.Tensor,
         v_first: torch.Tensor | None = None,
+        cache: list | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return (output, values); the first layer's values feed value_residual."""
+        """Return (output, values); the first layer's values feed value_residual.
+
+        ``cache`` is this layer's [keys, values] from earlier positions (rotated keys),
+        extended in place. With a non-empty cache only one new position is allowed.
+        """
         b, t, c = x.shape
         q, k, v = self.qkv(x).view(b, t, 3, self.n_head, self.head_dim).permute(2, 0, 3, 1, 4)
         if self.qk_norm:
@@ -116,10 +121,19 @@ class Attention(nn.Module):
         if self.v_mix is not None and v_first is not None:
             v = self.v_mix * v + (1 - self.v_mix) * v_first
         q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
-        y = F.scaled_dot_product_attention(q, k, v, is_causal=True)  # [B, H, T, D]
+        v_out = v
+        if cache is not None and cache:
+            if t != 1:
+                raise ValueError("a filled KV cache takes one new position at a time")
+            k, v = torch.cat([cache[0], k], dim=2), torch.cat([cache[1], v], dim=2)
+        if cache is not None:
+            cache[:] = [k, v]
+        # A single query attends to every cached key, so it needs no causal mask.
+        causal = cache is None or k.shape[2] == t
+        y = F.scaled_dot_product_attention(q, k, v, is_causal=causal)  # [B, H, T, D]
         if self.gate is not None:
             y = y * torch.sigmoid(self.gate(x)).transpose(1, 2).unsqueeze(-1)
-        return self.proj(y.transpose(1, 2).reshape(b, t, c)), v
+        return self.proj(y.transpose(1, 2).reshape(b, t, c)), v_out
 
 
 class SwiGLU(nn.Module):
@@ -161,8 +175,9 @@ class Block(nn.Module):
         cos: torch.Tensor,
         sin: torch.Tensor,
         v_first: torch.Tensor | None = None,
+        cache: list | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        a, v = self.attn(self.canon_a(self.norm1(x)), cos, sin, v_first)
+        a, v = self.attn(self.canon_a(self.norm1(x)), cos, sin, v_first, cache)
         x = x + a
         return x + self.mlp(self.canon_c(self.norm2(x))), v
 
@@ -199,23 +214,39 @@ class GPT(nn.Module):
     def num_params(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
-    def forward(self, idx: torch.Tensor, targets: torch.Tensor | None = None) -> torch.Tensor:
-        """Return logits [B, T, V], or the mean cross-entropy if ``targets`` is given."""
+    def forward(
+        self,
+        idx: torch.Tensor,
+        targets: torch.Tensor | None = None,
+        cache: list[list] | None = None,
+    ) -> torch.Tensor:
+        """Return logits [B, T, V], or the mean cross-entropy if ``targets`` is given.
+
+        ``cache`` (one list per layer, from ``new_cache``) makes ``idx`` the positions
+        after those already cached: the prompt first, then one token per call.
+        """
         t = idx.shape[1]
-        if t > self.cfg.seq_len:
-            raise ValueError(f"sequence length {t} > model limit {self.cfg.seq_len}")
-        cos, sin = self.rope_cos[:t], self.rope_sin[:t]
+        pos = cache[0][0].shape[2] if cache and cache[0] else 0
+        if pos + t > self.cfg.seq_len:
+            raise ValueError(f"sequence length {pos + t} > model limit {self.cfg.seq_len}")
+        cos, sin = self.rope_cos[pos : pos + t], self.rope_sin[pos : pos + t]
         x = self.embed(idx)
         v_first = None
         for i, block in enumerate(self.blocks):
             if self.ngram is not None and i == self.cfg.ngram_layer:
                 x = self.ngram(x, idx)
-            x, v = block(x, cos, sin, v_first)
+            x, v = block(x, cos, sin, v_first, None if cache is None else cache[i])
             v_first = v if v_first is None else v_first
         logits = F.linear(self.norm(x), self.embed.weight)  # tied output head
         if targets is None:
             return logits
         return F.cross_entropy(logits.float().view(-1, logits.size(-1)), targets.reshape(-1))
+
+    def new_cache(self) -> list[list]:
+        """Empty per-layer KV cache for ``forward(..., cache=...)``."""
+        if self.cfg.canon or self.ngram is not None:
+            raise NotImplementedError("KV cache does not cover canon or n-gram memory")
+        return [[] for _ in self.blocks]
 
     @torch.no_grad()
     def generate(
@@ -226,9 +257,21 @@ class GPT(nn.Module):
         top_k: int | None = 50,
         generator: torch.Generator | None = None,
     ) -> torch.Tensor:
-        """Sample ``max_new`` tokens after ``idx`` ([B, T])."""
+        """Sample ``max_new`` tokens after ``idx`` ([B, T]).
+
+        Uses a KV cache when prompt + new tokens fit the context and the architecture
+        allows it; otherwise re-runs the (sliding) window for every token.
+        """
+        cache = None
+        if idx.shape[1] + max_new <= self.cfg.seq_len and not self.cfg.canon and self.ngram is None:
+            cache = self.new_cache()
+        nxt = None
         for _ in range(max_new):
-            logits = self(idx[:, -self.cfg.seq_len :])[:, -1, :].float()
+            if cache is None:
+                logits = self(idx[:, -self.cfg.seq_len :])[:, -1, :].float()
+            else:
+                step = idx if nxt is None else nxt
+                logits = self(step, cache=cache)[:, -1, :].float()
             if temperature <= 0:
                 nxt = logits.argmax(-1, keepdim=True)
             else:
