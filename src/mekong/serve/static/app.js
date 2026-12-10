@@ -30,8 +30,8 @@
   const logo = $("logo");
   const mood = (state) => { logo.classList.remove(...STATES); logo.classList.add(state); };
   logo.innerHTML = mascotSVG("Mê");
-  $("heroMascot").innerHTML = mascotSVG("Cá heo Mê");
-  $("dlgMascot").innerHTML = mascotSVG("Cá heo Mê");
+  $("heroMascot").innerHTML = mascotSVG("Mascot Mê");
+  $("dlgMascot").innerHTML = mascotSVG("Mascot Mê");
 
   const dlg = $("infoDlg");
   $("infoBtn").addEventListener("click", () => dlg.showModal());

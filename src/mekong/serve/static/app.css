@@ -14,9 +14,6 @@
   --on-cyan: #00181c;
   --glow-a: #1fb8f0;
   --danger: #ff8a80;
-  --m-top: #4ff0ef;
-  --m-bot: #2fd6e6;
-  --m-ink: #04121a;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
@@ -27,7 +24,7 @@ body {
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-svg.mascot { width: 100%; height: auto; stroke: none; overflow: visible; display: block; }
+svg.mascot { width: 100%; height: auto; stroke: none; overflow: visible; display: block; color: var(--cyan); }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
@@ -127,27 +124,31 @@ dialog p { color: #d3d7da; }
 .dlg-mascot { width: 96px; margin: 0 auto 4px; }
 dialog h2 { margin: 0; font-size: 22px; font-weight: 600; }
 
-/* Mascot states. */
-.mascot .m-body, .mascot .m-eye, .mascot .m-wave, .mascot .m-bubbles circle { transform-box: fill-box; transform-origin: center; }
-.mascot .m-bubbles circle { opacity: 0; }
-.is-idle .m-body { animation: float 3.4s ease-in-out infinite; }
-.is-idle .m-wave { animation: sway 3.4s ease-in-out infinite; }
-.is-idle .m-eye, .is-thinking .m-eye { animation: blink 4.6s infinite; }
-.is-thinking .m-body { animation: ponder 2.4s ease-in-out infinite; }
-.is-thinking .m-bubbles circle { animation: bubble 1.8s ease-in infinite; }
-.is-thinking .m-bubbles .b2 { animation-delay: .5s; } .is-thinking .m-bubbles .b3 { animation-delay: 1s; }
-.is-talking .m-body { animation: nod .45s ease-in-out infinite alternate; }
-.is-talking .m-wave { animation: sway .9s ease-in-out infinite; }
-.is-sad .m-body { transform: translateY(14px) rotate(8deg); }
-.is-sad svg { filter: saturate(.3); }
-@keyframes float { 50% { transform: translateY(-14px) rotate(-3deg); } }
-@keyframes sway { 50% { transform: translateX(10px); } }
-@keyframes ponder { 50% { transform: rotate(-6deg) translateY(-6px); } }
-@keyframes nod { from { transform: rotate(-4deg); } to { transform: rotate(4deg) translateY(-8px); } }
-@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
-@keyframes bubble { 0% { opacity: 0; transform: translateY(30px) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-40px) scale(1.1); } }
+/* Mascot states. Units are the SVG's own 24x24 user space (transform-box: view-box). */
+.mascot .me-body, .mascot .me-gaze, .mascot .me-eyes, .mascot .me-bubbles circle { transform-box: view-box; }
+.mascot .me-body { transform-origin: 50% 58%; }
+.mascot .me-eyes { transform-origin: 0 13px; }
+.mascot .me-bubbles circle { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.is-idle .me-body { animation: me-float 4.8s ease-in-out infinite; }
+.is-idle .me-gaze { animation: me-look 4.8s ease-in-out infinite; }
+.is-idle .me-eyes, .is-thinking .me-eyes { animation: me-blink 4.8s ease-in-out infinite; }
+.is-thinking .me-body { animation: me-ponder 2.4s ease-in-out infinite; }
+.is-thinking .me-gaze { transform: translate(-0.9px, -0.7px); }
+.is-thinking .me-bubbles circle { animation: me-bubble 1.8s ease-in infinite; }
+.is-thinking .me-bubbles .b2 { animation-delay: .5s; } .is-thinking .me-bubbles .b3 { animation-delay: 1s; }
+.is-talking .me-body { animation: me-nod .42s ease-in-out infinite alternate; }
+.is-sad .me-body { transform: translateY(0.8px) rotate(7deg); }
+.is-sad .me-gaze { transform: translate(-0.4px, 0.7px); }
+.is-sad svg { color: #7d8a8f; }
+@keyframes me-float { 0%, 22%, 66%, 100% { transform: translateY(0) rotate(0deg); } 39% { transform: translateY(-0.75px) rotate(-6deg); } }
+@keyframes me-look { 0%, 22%, 67%, 100% { transform: translate(0, 0); } 36%, 53% { transform: translate(0.9px, -0.55px); } }
+@keyframes me-blink { 0%, 54%, 61%, 100% { transform: scaleY(1); } 57% { transform: scaleY(0.12); } }
+@keyframes me-ponder { 50% { transform: translateY(-0.5px) rotate(-8deg); } }
+@keyframes me-nod { from { transform: rotate(-3deg); } to { transform: translateY(-0.6px) rotate(4deg); } }
+@keyframes me-bubble { 0% { opacity: 0; transform: translateY(1.5px) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-2px) scale(1.1); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .thread { scroll-behavior: auto; }
 }
+.hero-mascot svg.mascot { color: #fff; }
