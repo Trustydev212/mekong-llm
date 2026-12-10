@@ -51,6 +51,9 @@ class Example:
     answer: str
 
     def prompt(self) -> str:
+        # Must match mekong.serve.streaming_inference.build_prompt: no passage header when empty.
+        if not self.passage:
+            return f"### Yêu cầu:\n{self.request}\n### Trả lời:\n"
         return f"### Đoạn văn:\n{self.passage}\n\n### Yêu cầu:\n{self.request}\n### Trả lời:\n"
 
 
@@ -71,6 +74,14 @@ def _read_jsonl(path: Path) -> Iterator[dict]:
         for line in f:
             if line.strip():
                 yield json.loads(line)
+
+
+def load_chat_examples(path: Path) -> list[Example]:
+    """Conversation rows from ``mekong.data.chat_examples`` (already in prompt/answer form)."""
+    return [
+        Example(r["id"], r["kind"], r["passage"], r["request"], r["answer"])
+        for r in _read_jsonl(path)
+    ]
 
 
 def load_examples(rewrites: list[Path], sources: list[Path]) -> list[Example]:

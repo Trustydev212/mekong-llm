@@ -19,7 +19,7 @@ from pathlib import Path
 
 import torch
 
-from mekong.data.sft_examples import Example, is_heldout, load_examples
+from mekong.data.sft_examples import Example, is_heldout, load_chat_examples, load_examples
 from mekong.model.gpt import GPT, GPTConfig
 from mekong.tokenizer.bpe import BPETokenizer
 
@@ -101,6 +101,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--warmup-steps", type=int, default=50)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--chat", type=Path, help="extra conversation rows (mekong.data.chat_examples)")
     args = ap.parse_args()
 
     torch.manual_seed(args.seed)
@@ -114,7 +115,10 @@ def main() -> None:
     pad = tok.special_ids["<|pad|>"]
 
     train, held, dropped = [], [], 0
-    for ex in load_examples(REWRITES, SOURCES):
+    examples = load_examples(REWRITES, SOURCES)
+    if args.chat:
+        examples += load_chat_examples(args.chat)
+    for ex in examples:
         enc = encode(ex, tok, model.cfg.seq_len)
         if enc is None:
             dropped += 1

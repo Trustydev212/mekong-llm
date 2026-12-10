@@ -5,6 +5,9 @@ SFT), asks every checkpoint in ``--runs`` with the passage in the prompt, and wr
 row per (question, run). Decoding is greedy with a repetition guard so runs differ only
 by their weights.
 
+With ``--chat`` the questions are held-out conversation rows instead (round-robin across
+kinds, so every kind is represented), for ``mekong.eval.judge_chat_answers``.
+
 Usage:
     python -m mekong.eval.sft_answers --runs base=runs/s1/long-dl/runs/long.pt \
         sft=runs/sft/long-v1/checkpoint.pt --out runs/sft/answers.jsonl --n 200
@@ -18,7 +21,7 @@ from pathlib import Path
 
 import torch
 
-from mekong.data.sft_examples import is_heldout, load_examples
+from mekong.data.sft_examples import Example, is_heldout, load_chat_examples, load_examples
 from mekong.model.gpt import GPT, GPTConfig
 from mekong.tokenizer.bpe import BPETokenizer
 from mekong.train.sft import REWRITES, SOURCES
@@ -53,21 +56,43 @@ def answer(model: GPT, tok: BPETokenizer, prompt: str, max_new: int, device) -> 
     return tok.decode(out).split("\n### ")[0].strip()
 
 
+def task_questions(n: int) -> list[Example]:
+    """First request of each held-out ``tasks`` document."""
+    seen, out = set(), []
+    for ex in load_examples(REWRITES, SOURCES):
+        if ex.kind == "tasks" and is_heldout(ex.doc_id) and ex.doc_id not in seen:
+            seen.add(ex.doc_id)
+            out.append(ex)
+    return out[:n]
+
+
+def chat_questions(path: Path, n: int) -> list[Example]:
+    """Held-out conversation rows, one id once, taken round-robin across kinds."""
+    by_kind: dict[str, list[Example]] = {}
+    seen: set[tuple[str, str]] = set()
+    for ex in load_chat_examples(path):
+        if is_heldout(ex.doc_id) and (ex.kind, ex.doc_id) not in seen:
+            seen.add((ex.kind, ex.doc_id))
+            by_kind.setdefault(ex.kind, []).append(ex)
+    out: list[Example] = []
+    while len(out) < n and any(by_kind.values()):
+        for rows in by_kind.values():
+            if rows and len(out) < n:
+                out.append(rows.pop(0))
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--runs", nargs="+", required=True, help="name=checkpoint.pt")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--n", type=int, default=200)
     ap.add_argument("--max-new", type=int, default=200)
+    ap.add_argument("--chat", type=Path, help="conversation rows; ask held-out ones instead")
     args = ap.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    seen, questions = set(), []
-    for ex in load_examples(REWRITES, SOURCES):
-        if ex.kind == "tasks" and is_heldout(ex.doc_id) and ex.doc_id not in seen:
-            seen.add(ex.doc_id)
-            questions.append(ex)
-    questions = questions[: args.n]
+    questions = chat_questions(args.chat, args.n) if args.chat else task_questions(args.n)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as f:
@@ -81,6 +106,7 @@ def main() -> None:
                     "qid": i,
                     "run": name,
                     "doc_id": ex.doc_id,
+                    "kind": ex.kind,
                     "passage": ex.passage,
                     "request": ex.request,
                     "reference": ex.answer,
