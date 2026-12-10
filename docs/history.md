@@ -83,6 +83,8 @@ The noise floor was 0.009 bpb.
 | Value residual | −0.007 | −0.0041 | 1.07× | inside floor |
 | QK-norm | 0.000 | −0.0036 | 1.06× | inside floor |
 
+![Prediction vs result for each idea](images/history-predicted-vs-measured.svg)
+
 What we learned:
 - **Only two ideas passed: NorMuon and the attention output gate.** Six other published tricks
   were real but too small to tell from noise at this size.
@@ -160,6 +162,10 @@ tested at 91M against a 91M baseline, 2 seeds each, 300M tokens.
 The long-run recipe had been fixed by a rule before this result: use gate + NorMuon if the check
 passed, otherwise plain AdamW. It passed.
 
+Every idea so far, on one scale: how much extra compute the baseline would need to match it.
+
+![Every idea as a compute multiplier](images/history-ideas-as-compute.svg)
+
 ### The long run
 
 91M parameters, 8 billion tokens (about 88 tokens per parameter, roughly 4 passes over 1.95B
@@ -173,13 +179,7 @@ run resumed from a checkpoint saved every 30 minutes.
 | 60,000 | 3.9B | 0.765 |
 | **122,070** | **8.0B** | **0.718** |
 
-```mermaid
-xychart-beta
-    title "91M long run: validation bits per byte"
-    x-axis "Tokens seen (billions)" [0.66, 2.0, 3.9, 8.0]
-    y-axis "Val bpb" 0.70 --> 0.85
-    line [0.833, 0.793, 0.765, 0.718]
-```
+![Validation bits per byte vs training compute](images/history-bpb-vs-compute.svg)
 
 - Prediction: 0.73 (range 0.71–0.75). Result: 0.718, inside the range.
 - The curve was still falling at the end. 91M is not saturated on this data.
@@ -193,25 +193,43 @@ Vietnamese benchmarks. It won 2 of 4 (INCLUDE, XCOPA) and lost clearly on readin
 The fairer reading:
 - Against the model of its own size class (gpt2-vietnamese, 124M), Mê leads by about 2 points
   on the average, beyond noise.
-- Qwen used about 12,000× more training compute. Beating it would not prove our recipe is better, and losing
-  on reading comprehension shows the real weak spot of a small model trained on little data.
+- Qwen used about 12,000× more training compute. Beating it would not prove our recipe is
+  better, and losing on reading comprehension shows the real weak spot of a small model trained
+  on little data.
 
-## Where the curve flattens, and why we changed targets
+## Is 0.718 the limit?
 
-"Keep going until bpb cannot go lower" sounds simple. In practice, at a fixed 91M, three walls
-appeared:
+No. The curve was still falling when the run ended. What changed is the price of each further
+step. Three things make the next drop in bpb more expensive at a fixed 91M, and each one also
+points to a way past it.
 
-1. **The data wall.** The long run already reads its 1.95B unique tokens about 4 times. Published
-   work finds about 4 passes to be close to the value of fresh data. Beyond that, repeats help
-   less and less.
-2. **The noise wall.** The tricks still untried are each worth a few percent of compute. Our noise
-   floor cannot see them without many more seeds, which costs more than the gain.
-3. **The size wall.** A rough fit of the size curve through 10M, 30M and 91M flattens toward
-   about 0.43–0.49 bpb for an infinitely large model on this data. Getting much closer needs more parameters, and our
-   goal is to stay at 91M.
+**1. Data: we have read our text about four times.** The long run saw 8B tokens drawn from
+1.95B unique ones. Published work finds that up to about 4 passes are nearly as good as fresh
+text, and that further passes help less and less. This is a limit of the corpus we prepared, not
+of Vietnamese text in the world: open Vietnamese corpora are several times larger.
+*Way past it:* more unique, clean text (CPU work, no extra GPU), and text rewritten by a larger
+teacher model.
 
-So we stopped chasing bpb at this size. **Lower bpb does not mean fewer invented facts.** For a
-chat model, what users feel is whether it makes things up. That became the new target, measured
+**2. Measurement: small gains hide in the noise.** With 3 seeds at 10M, the smallest gain we can
+see is worth about 1.16× compute, and most published tricks are worth less. Two facts say this
+can be improved:
+- The seed spread we actually measured (0.0037) is well under the floor we set in advance
+  (0.009), so more seeds and paired runs can justify a tighter floor.
+- 10M can hide gains that grow with size: gate + NorMuon was worth 1.24× at 10M and 2.1× at 91M.
+
+*Way past it:* screen ideas at 30M as well as 10M, with more seeds.
+
+**3. Capacity: 91M parameters can hold only so much.** A rough fit through 10M, 30M and 91M puts
+the floor for an infinitely large model on this data near 0.43–0.49 bpb. At a fixed size there is
+a higher floor of its own, and we do not yet know where it is for 91M.
+*Way past it, without adding parameters:*
+- Keep knowledge outside the weights: look it up instead of memorising it (the Wikipedia lookup
+  below).
+- Spend more compute per parameter, for example by running the same layers more than once.
+- Learn from a larger teacher model instead of from raw text alone.
+
+Meanwhile, we moved the main target. **Lower bpb does not mean fewer invented facts.** For a chat
+model, what users feel is whether it makes things up. That became the headline target, measured
 directly:
 
 | Step | What it measures | Result |
