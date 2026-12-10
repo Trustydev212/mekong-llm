@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d3b45">
+<title>Mekong — trò chuyện với model 91M</title>
+<meta name="description" content="Bản thử nghiệm nghiên cứu của Mekong, một mô hình ngôn ngữ tiếng Việt 91 triệu tham số tự xây dựng từ đầu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="Mekong">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 4c6 6 8 10 9 16M15 20c-3 2-6 5-8 8M15 20c1 3 1 6 0 8M15 20c3 1 7 4 10 8M15 20c4-2 8-2 12-1" /></svg>
+    <span>Mekong</span><em>91M</em>
+  </a>
+  <span class="tag">Bản nghiên cứu</span>
+  <button class="icon-btn" id="infoBtn" aria-label="Giới thiệu" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+  </button>
+</header>
+
+<div class="notice" id="notice" role="note" hidden>
+  <p><b>Đây là mô hình nghiên cứu 91 triệu tham số</b>, nhỏ hơn ChatGPT hàng nghìn lần, nên đôi khi trả lời sai hoặc bịa số liệu.
+  Câu hỏi và câu trả lời được <b>lưu lại để cải thiện mô hình</b>; vui lòng không nhập thông tin cá nhân.</p>
+  <button class="btn ghost" id="noticeOk">Đã hiểu</button>
+</div>
+
+<main class="thread" id="thread" aria-live="polite">
+  <section class="welcome" id="welcome">
+    <h1>Dán một đoạn văn, rồi hỏi về nó</h1>
+    <p class="lead">Mekong được dạy để đọc đoạn văn bạn đưa và trả lời dựa trên đó: tóm tắt, đặt tiêu đề, liệt kê, giải thích. Mỗi câu hỏi được trả lời độc lập, mô hình không nhớ câu trước.</p>
+    <p class="mini">Thử với một ví dụ mẫu:</p>
+    <div class="examples" id="examples"></div>
+  </section>
+</main>
+
+<footer class="composer">
+  <div class="passage" id="passageBox">
+    <button class="passage-toggle" id="passageToggle" aria-expanded="false" aria-controls="passage">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>
+      <span id="passageLabel">Thêm đoạn văn</span>
+      <span class="count" id="passageCount"></span>
+    </button>
+    <div class="passage-body" id="passageBody" hidden>
+      <textarea id="passage" maxlength="4000" rows="6" placeholder="Dán đoạn văn bạn muốn hỏi (tối đa 4.000 ký tự)…"></textarea>
+      <div class="passage-actions"><button class="btn ghost small" id="clearPassage">Xoá đoạn văn</button></div>
+    </div>
+  </div>
+  <form class="ask" id="askForm">
+    <textarea id="question" rows="1" maxlength="500" placeholder="Hỏi về đoạn văn…" aria-label="Câu hỏi" required></textarea>
+    <button class="send" id="sendBtn" type="submit" aria-label="Gửi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+    </button>
+  </form>
+  <div class="meta-row">
+    <div class="seg" role="radiogroup" aria-label="Cách trả lời">
+      <button type="button" role="radio" aria-checked="true" data-mode="exact">Chính xác</button>
+      <button type="button" role="radio" aria-checked="false" data-mode="creative">Sáng tạo</button>
+    </div>
+    <span class="hint" id="hint">Enter để gửi · Shift+Enter xuống dòng</span>
+  </div>
+</footer>
+
+<dialog id="infoDlg">
+  <h2>Về Mekong</h2>
+  <p>Mekong là mô hình ngôn ngữ tiếng Việt được xây dựng từ đầu: tự huấn luyện bộ tách từ, kiến trúc và dữ liệu. Phiên bản này có 91 triệu tham số, được dạy thêm cách trả lời dựa trên đoạn văn.</p>
+  <ul>
+    <li><b>Chính xác:</b> luôn chọn câu trả lời mô hình tin nhất.</li>
+    <li><b>Sáng tạo:</b> diễn đạt đa dạng hơn, dễ sai hơn.</li>
+    <li>Không có đoạn văn, mô hình vẫn trả lời nhưng kém hơn nhiều, vì nó chưa được dạy kiểu đó.</li>
+    <li>Bấm <b>Báo sai</b> khi thấy câu trả lời sai: đó là dữ liệu quý nhất để cải thiện mô hình.</li>
+  </ul>
+  <form method="dialog"><button class="btn">Đóng</button></form>
+</dialog>
+
+<script src="/static/app.js" defer></script>
+</body>
+</html>
