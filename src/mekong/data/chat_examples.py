@@ -148,12 +148,13 @@ def teacher_batch(kind: str, call: int, url: str, model: str) -> list[dict]:
 
 def math_rows(n: int, seed: int = 0) -> list[dict]:
     """Small-number arithmetic with answers computed here, phrased a few ways."""
-    rng, rows = random.Random(seed), []
+    rng = random.Random(seed)
+    rows: list[dict] = []
     ops = [
         ("+", "cộng", lambda a, b: a + b),
         ("-", "trừ", lambda a, b: a - b),
         ("x", "nhân", lambda a, b: a * b),
-        (":", "chia", None),
+        (":", "chia", lambda a, b: a // b),
     ]
     asks = [
         "{a}{s}{b} bằng mấy",
@@ -234,9 +235,7 @@ def main() -> None:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     counts = {k: sum(r["kind"] == k for r in rows) for k in [*KINDS, "math", "meta-passage"]}
     failed = sum(not b for b in batches)
-    print(
-        f"wrote {len(rows)} rows to {args.out}: {counts}  (failed calls: {failed})"
-    )
+    print(f"wrote {len(rows)} rows to {args.out}: {counts}  (failed calls: {failed})")
 
 
 if __name__ == "__main__":

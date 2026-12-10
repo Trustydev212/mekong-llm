@@ -73,9 +73,9 @@ def main() -> None:
             f.write(json.dumps({**row, "score": s}, ensure_ascii=False) + "\n")
             if s is not None:
                 by_run[row["run"]].append(s)
-    for run, s in by_run.items():
-        dist = [s.count(k) for k in range(4)]
-        print(f"{run}: mean {sum(s) / len(s):.2f}/3  n={len(s)}  dist0-3={dist}")
+    for run, vals in by_run.items():
+        dist = [vals.count(k) for k in range(4)]
+        print(f"{run}: mean {sum(vals) / len(vals):.2f}/3  n={len(vals)}  dist0-3={dist}")
 
 
 if __name__ == "__main__":

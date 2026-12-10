@@ -15,8 +15,10 @@ def test_build_messages_truncates_and_wraps_source():
 
 def test_jobs_skips_rows_already_written(tmp_path):
     src = tmp_path / "src.jsonl"
-    src.write_text("".join(json.dumps({"id": i, "text": "x"}) + "\n" for i in ["d1", "d2", "d3"]),
-                   encoding="utf-8")
+    src.write_text(
+        "".join(json.dumps({"id": i, "text": "x"}) + "\n" for i in ["d1", "d2", "d3"]),
+        encoding="utf-8",
+    )
     out = tmp_path / "out.jsonl"
     out.write_text(json.dumps({"id": "d1", "style": "qa", "text": "y"}) + "\n", encoding="utf-8")
     pending = [(d["id"], s) for d, s in jobs(src, out, ["qa", "summary"], limit=2)]

@@ -72,16 +72,29 @@ def build_messages(style: str, text: str) -> list[dict[str, str]]:
     return [{"role": "user", "content": prompt}]
 
 
-def _chat(url: str, model: str, messages: list[dict[str, str]], max_tokens: int,
-          seed: int, temperature: float = 0.7) -> dict:
+def _chat(
+    url: str,
+    model: str,
+    messages: list[dict[str, str]],
+    max_tokens: int,
+    seed: int,
+    temperature: float = 0.7,
+) -> dict:
     body = {
-        "model": model, "messages": messages, "max_tokens": max_tokens,
-        "temperature": temperature, "top_p": 0.8, "seed": seed,
+        "model": model,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "top_p": 0.8,
+        "seed": seed,
         # Qwen chat templates: answer directly, no hidden reasoning block.
         "chat_template_kwargs": {"enable_thinking": False},
     }
-    req = urllib.request.Request(url.rstrip("/") + "/v1/chat/completions",
-                                 json.dumps(body).encode(), {"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        url.rstrip("/") + "/v1/chat/completions",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=1800) as resp:
         return json.load(resp)
 
@@ -126,18 +139,27 @@ def main() -> None:
     def work(item: tuple[dict, str]) -> None:
         doc, style = item
         try:
-            r = _chat(args.url, args.model, build_messages(style, doc["text"]),
-                      args.max_tokens, seed=zlib.crc32(f"{doc['id']}|{style}".encode()))
+            r = _chat(
+                args.url,
+                args.model,
+                build_messages(style, doc["text"]),
+                args.max_tokens,
+                seed=zlib.crc32(f"{doc['id']}|{style}".encode()),
+            )
         except Exception as exc:  # keep going; a rerun retries the missing row
             with lock:
                 stats["errors"] += 1
                 print(f"error {doc['id']} {style}: {exc}", flush=True)
             return
         choice = r["choices"][0]
-        row = {"id": doc["id"], "style": style, "source": doc.get("source"),
-               "text": choice["message"]["content"].strip(),
-               "finish": choice.get("finish_reason"),
-               "tokens": r.get("usage", {}).get("completion_tokens")}
+        row = {
+            "id": doc["id"],
+            "style": style,
+            "source": doc.get("source"),
+            "text": choice["message"]["content"].strip(),
+            "finish": choice.get("finish_reason"),
+            "tokens": r.get("usage", {}).get("completion_tokens"),
+        }
         with lock:
             with args.out.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -145,8 +167,11 @@ def main() -> None:
             stats["tokens"] += row["tokens"] or 0
             if stats["rows"] % 50 == 0:
                 dt = time.time() - t0
-                print(f"{stats['rows']} rows, {stats['tokens'] / dt:.1f} tok/s, "
-                      f"{stats['errors']} errors, {dt / 60:.0f} min", flush=True)
+                print(
+                    f"{stats['rows']} rows, {stats['tokens'] / dt:.1f} tok/s, "
+                    f"{stats['errors']} errors, {dt / 60:.0f} min",
+                    flush=True,
+                )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(args.parallel) as ex:

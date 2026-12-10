@@ -98,15 +98,16 @@ def main() -> None:
                 continue
             (math if row.get("kind") == "math" else chat)[row["run"]].append(s)
             kinds[(row["run"], row.get("kind", "?"))].append(s)
-    for run, s in chat.items():
-        dist = [s.count(k) for k in range(4)]
+    for run, vals in chat.items():
+        dist = [vals.count(k) for k in range(4)]
         acc = math.get(run, [])
         acc_txt = (
             f"  math exact {sum(x == 3 for x in acc) / len(acc):.0%} (n={len(acc)})" if acc else ""
         )
-        print(f"{run}: chat mean {sum(s) / len(s):.2f}/3  n={len(s)}  dist0-3={dist}{acc_txt}")
-    for (run, kind), s in sorted(kinds.items()):
-        print(f"  {run:8s} {kind:12s} mean {sum(s) / len(s):.2f}  n={len(s)}")
+        mean = sum(vals) / len(vals)
+        print(f"{run}: chat mean {mean:.2f}/3  n={len(vals)}  dist0-3={dist}{acc_txt}")
+    for (run, kind), vals in sorted(kinds.items()):
+        print(f"  {run:8s} {kind:12s} mean {sum(vals) / len(vals):.2f}  n={len(vals)}")
 
 
 if __name__ == "__main__":

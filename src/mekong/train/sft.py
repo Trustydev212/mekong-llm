@@ -114,7 +114,9 @@ def main() -> None:
     tok = BPETokenizer.load(Path(cfg["tokenizer"]))
     pad = tok.special_ids["<|pad|>"]
 
-    train, held, dropped = [], [], 0
+    train: list[tuple[list[int], list[int]]] = []
+    held: list[tuple[list[int], list[int]]] = []
+    dropped = 0
     examples = load_examples(REWRITES, SOURCES)
     if args.chat:
         examples += load_chat_examples(args.chat)
