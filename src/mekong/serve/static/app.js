@@ -145,5 +145,16 @@
     row.after(f); inp.focus();
   }
 
+  // Wake the model up while the visitor reads the page (the server may be asleep).
+  const hint = $("hint"), hintText = hint.textContent;
+  hint.textContent = "Đang đánh thức mô hình…";
+  (async () => {
+    for (let i = 0; i < 20; i++) {
+      try { const r = await fetch("/api/info"); if (r.ok) { hint.textContent = hintText; return; } } catch {}
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+    hint.textContent = "Máy chủ chưa phản hồi, thử tải lại trang.";
+  })();
+
   refreshPassage();
 }

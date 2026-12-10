@@ -46,14 +46,18 @@ class FeedbackIn(BaseModel):
     note: str = Field("", max_length=500)
 
 
-def create_app(engine: Engine, log_dir: Path, workers: int = 2) -> FastAPI:
+def create_app(engine: Engine, log_dir: Path | None, workers: int = 2) -> FastAPI:
+    """``log_dir=None`` disables local logs (e.g. when a fronting proxy stores them)."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     slots = threading.BoundedSemaphore(workers)
     hits: dict[str, deque] = defaultdict(deque)
     log_lock = threading.Lock()
-    log_dir.mkdir(parents=True, exist_ok=True)
+    if log_dir is not None:
+        log_dir.mkdir(parents=True, exist_ok=True)
 
     def log(row: dict) -> None:
+        if log_dir is None:
+            return
         path = log_dir / f"{datetime.now():%Y-%m-%d}.jsonl"
         with log_lock, path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -163,13 +167,15 @@ def main() -> None:
     ap.add_argument("--checkpoint", type=Path, required=True)
     ap.add_argument("--tokenizer", type=Path, default=Path("tokenizer/mekong-bpe-8k.json"))
     ap.add_argument("--log-dir", type=Path, default=Path("runs/chat-logs"))
+    ap.add_argument("--no-log", action="store_true", help="do not write local chat logs")
+    ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 inside a container")
     ap.add_argument("--port", type=int, default=8300)
     ap.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 4) // 2))
     ap.add_argument("--workers", type=int, default=2)
     args = ap.parse_args()
-    engine = Engine(args.checkpoint, args.tokenizer, args.threads // args.workers or 1)
-    app = create_app(engine, args.log_dir, args.workers)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    engine = Engine(args.checkpoint, args.tokenizer, args.threads)
+    app = create_app(engine, None if args.no_log else args.log_dir, args.workers)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":
