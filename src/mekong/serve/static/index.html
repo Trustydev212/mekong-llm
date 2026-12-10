@@ -2,90 +2,78 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b2a30">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#000000">
 <title>Mekong — trò chuyện với cá heo Mê</title>
 <meta name="description" content="Bản thử nghiệm nghiên cứu của Mekong, mô hình ngôn ngữ tiếng Việt 91 triệu tham số tự xây dựng từ đầu. Trò chuyện, góp ý để mô hình giỏi hơn.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 112'%3E%3Cpath d='M18 62C16 42 32 30 54 30c24 0 42 12 50 30 2 6 0 12-6 16-12 8-30 12-48 10-20-2-31-10-32-24Z' fill='%2333a7b8'/%3E%3Ccircle cx='38' cy='50' r='6' fill='%23082025'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='290 300 660 540'%3E%3Cpath fill='%233fe3ea' d='M312 642C300 625 320 610 342 600C352 540 400 470 480 445C530 428 585 425 628 432C660 405 720 380 790 386C800 388 800 395 795 400C775 422 752 448 750 470C752 478 756 482 760 485C830 530 865 610 862 680C861 695 859 708 856 718C840 722 822 722 812 714C770 660 700 628 640 628C570 628 510 655 440 675C395 688 345 685 322 668C312 660 308 650 312 642Z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/" aria-label="Mekong, trang chủ">
-    <span class="logo is-idle" id="logo"></span>
-    <span class="name">Mekong</span><em>91M</em>
-  </a>
-  <span class="tag">Bản nghiên cứu</span>
-  <span class="status" id="status" role="status"><i></i><span>Đang đánh thức…</span></span>
-  <button class="icon-btn" id="infoBtn" aria-label="Giới thiệu" aria-haspopup="dialog">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
+  <button class="round" id="infoBtn" aria-label="Giới thiệu về Mê" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 14h9"/></svg>
+  </button>
+  <div class="badge" id="badge">
+    <span class="badge-mascot is-idle" id="logo"></span>
+    <span class="badge-name"><span class="dot" id="status" role="status" aria-label="Đang đánh thức"></span>Mê</span>
+  </div>
+  <button class="round" id="newBtn" aria-label="Cuộc trò chuyện mới">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
   </button>
 </header>
 
-<div class="notice" id="notice" role="note" hidden>
-  <p><b>Mê là mô hình nghiên cứu 91 triệu tham số</b>, nhỏ hơn ChatGPT hàng nghìn lần, nên còn hay nhầm.
-  Câu hỏi và câu trả lời được <b>lưu lại để dạy Mê giỏi hơn</b>; đừng nhập thông tin cá nhân.</p>
-  <button class="btn ghost small" id="noticeOk">Đã hiểu</button>
-</div>
-
 <main class="thread" id="thread" aria-live="polite">
   <section class="welcome" id="welcome">
-    <div class="hero">
-      <div class="hero-mascot is-idle" id="heroMascot"></div>
-      <svg class="waves" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">
-        <path class="w1" d="M0 60 Q150 20 300 60 T600 60 T900 60 T1200 60 T1500 60 T1800 60 V120 H0Z"/>
-        <path class="w2" d="M0 75 Q150 45 300 75 T600 75 T900 75 T1200 75 T1500 75 T1800 75 V120 H0Z"/>
-      </svg>
-    </div>
-    <h1>Xin chào, mình là <span class="accent">Mê</span></h1>
-    <p class="lead">Cá heo nhỏ của sông Mekong, một mô hình tiếng Việt 91 triệu tham số tự xây dựng từ đầu. Mê giỏi nhất khi bạn <b>dán một đoạn văn rồi hỏi về nó</b>: tóm tắt, đặt tiêu đề, liệt kê, giải thích.</p>
-    <p class="mini">Thử ngay với ví dụ:</p>
+    <div class="glow" aria-hidden="true"></div>
+    <div class="hero-mascot is-idle" id="heroMascot"></div>
+    <h1>Làm quen với Mê</h1>
+    <p class="lead">Cá heo nhỏ của sông Mekong, mô hình tiếng Việt 91 triệu tham số tự xây dựng từ đầu. Mê giỏi nhất khi bạn dán một đoạn văn rồi hỏi về nó.</p>
     <div class="examples" id="examples"></div>
-    <p class="help">Thấy Mê trả lời sai? Bấm <b>Báo sai</b> dưới câu trả lời. Mỗi lần báo là một bài học cho Mê.</p>
+    <p class="consent">Mê còn nhỏ nên hay nhầm. Các cuộc trò chuyện được lưu lại để dạy Mê giỏi hơn, đừng nhập thông tin cá nhân. <button class="link" id="moreBtn" type="button">Tìm hiểu thêm</button></p>
   </section>
 </main>
 
 <footer class="composer">
-  <div class="card">
-    <div class="passage" id="passageBox">
-      <button class="passage-toggle" id="passageToggle" aria-expanded="false" aria-controls="passageBody">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>
-        <span id="passageLabel">Thêm đoạn văn</span>
-        <span class="count" id="passageCount"></span>
-      </button>
-      <div class="passage-body" id="passageBody" hidden>
-        <textarea id="passage" maxlength="4000" rows="6" placeholder="Dán đoạn văn bạn muốn hỏi (tối đa 4.000 ký tự)…"></textarea>
-        <div class="passage-actions"><button class="btn ghost small" id="clearPassage" type="button">Xoá đoạn văn</button></div>
-      </div>
+  <div class="panel" id="passageBody" hidden>
+    <div class="panel-head">
+      <span>Đoạn văn để Mê đọc</span>
+      <span class="count" id="passageCount"></span>
     </div>
-    <form class="ask" id="askForm">
-      <textarea id="question" rows="1" maxlength="500" placeholder="Hỏi Mê điều gì đó…" aria-label="Câu hỏi" required></textarea>
-      <button class="send" id="sendBtn" type="submit" aria-label="Gửi">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
-      </button>
-    </form>
-    <div class="meta-row">
+    <textarea id="passage" maxlength="4000" rows="6" placeholder="Dán đoạn văn bạn muốn hỏi (tối đa 4.000 ký tự)…"></textarea>
+    <div class="panel-foot">
       <div class="seg" role="radiogroup" aria-label="Cách trả lời">
         <button type="button" role="radio" aria-checked="true" data-mode="exact">Chính xác</button>
         <button type="button" role="radio" aria-checked="false" data-mode="creative">Sáng tạo</button>
       </div>
-      <span class="hint" id="hint">Enter để gửi · Shift+Enter xuống dòng</span>
+      <button class="chip-btn" id="clearPassage" type="button">Xoá</button>
     </div>
   </div>
+  <form class="ask" id="askForm">
+    <button class="plus" id="passageToggle" type="button" aria-expanded="false" aria-controls="passageBody" aria-label="Thêm đoạn văn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <i class="has" aria-hidden="true"></i>
+    </button>
+    <textarea id="question" rows="1" maxlength="500" placeholder="Gửi tin nhắn cho Mê" aria-label="Câu hỏi" required></textarea>
+    <button class="send" id="sendBtn" type="submit" aria-label="Gửi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+  </form>
 </footer>
 
 <dialog id="infoDlg">
-  <div class="dlg-head"><span class="dlg-mascot is-idle" id="dlgMascot"></span><h2>Về Mê và Mekong</h2></div>
-  <p>Mekong là mô hình ngôn ngữ tiếng Việt xây dựng từ đầu: tự huấn luyện bộ tách từ, kiến trúc và dữ liệu. Phiên bản này có 91 triệu tham số và chạy hoàn toàn bằng CPU, không cần GPU.</p>
+  <div class="dlg-mascot is-idle" id="dlgMascot"></div>
+  <h2>Về Mê và Mekong</h2>
+  <p>Mekong là mô hình ngôn ngữ tiếng Việt xây dựng từ đầu: tự huấn luyện bộ tách từ, kiến trúc và dữ liệu. Phiên bản này có 91 triệu tham số, nhỏ hơn ChatGPT hàng nghìn lần, và chạy hoàn toàn bằng CPU.</p>
   <ul>
-    <li><b>Chính xác:</b> Mê chọn câu trả lời mình tin nhất.</li>
-    <li><b>Sáng tạo:</b> diễn đạt đa dạng hơn, nhưng dễ sai hơn.</li>
-    <li>Mê chưa nhớ được câu hỏi trước, nên mỗi câu được trả lời độc lập.</li>
-    <li>Mọi lượt <b>Hay / Chưa tốt / Báo sai</b> đều được dùng để dạy Mê ở phiên bản sau.</li>
+    <li>Bấm <b>+</b> để dán đoạn văn và chọn cách trả lời.</li>
+    <li><b>Chính xác:</b> Mê chọn câu trả lời mình tin nhất. <b>Sáng tạo:</b> đa dạng hơn nhưng dễ sai hơn.</li>
+    <li>Mê chưa nhớ câu hỏi trước, mỗi câu được trả lời độc lập.</li>
+    <li>Mọi lượt 👍 / 👎 / Báo sai đều được dùng để dạy Mê ở phiên bản sau.</li>
   </ul>
-  <form method="dialog"><button class="btn">Đóng</button></form>
+  <form method="dialog"><button class="pill">Đóng</button></form>
 </dialog>
 
 <script src="/static/mascot.js" defer></script>

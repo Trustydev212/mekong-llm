@@ -1,4 +1,5 @@
 // Mekong web chat: one independent grounded question per turn, answers streamed over SSE.
+// The floating mascot badge acts out each turn: thinking -> talking -> idle (sad on error).
 {
   const $ = (id) => document.getElementById(id);
   const thread = $("thread"), welcome = $("welcome"), form = $("askForm");
@@ -7,11 +8,11 @@
 
   // Sample passages written for this demo.
   const EXAMPLES = [
-    { title: "Sông Mê Kông", q: "Sông Mê Kông chảy qua những quốc gia nào?",
+    { title: "🌊 Sông Mê Kông chảy qua đâu?", q: "Sông Mê Kông chảy qua những quốc gia nào?",
       p: "Sông Mê Kông bắt nguồn từ cao nguyên Tây Tạng, chảy qua Trung Quốc, Myanmar, Lào, Thái Lan, Campuchia rồi vào Việt Nam, nơi dòng sông chia thành nhiều nhánh trước khi đổ ra Biển Đông. Ở Việt Nam, sông thường được gọi là sông Cửu Long, nghĩa là \"chín con rồng\", theo số cửa sông đổ ra biển. Vùng đồng bằng do sông bồi đắp là vựa lúa lớn nhất cả nước, đồng thời nổi tiếng với chợ nổi và những vườn cây ăn trái." },
-    { title: "Cách pha trà xanh", q: "Liệt kê các bước pha trà theo đoạn văn.",
+    { title: "🍵 Các bước pha trà", q: "Liệt kê các bước pha trà theo đoạn văn.",
       p: "Để pha một ấm trà xanh ngon, trước hết hãy tráng ấm bằng nước sôi cho ấm nóng đều. Cho khoảng 5 gam trà vào ấm, rót một ít nước nóng rồi chắt bỏ ngay để rửa trà. Sau đó rót nước ở khoảng 80 đến 85 độ C, đậy nắp và đợi chừng 2 đến 3 phút. Không nên dùng nước đang sôi sùng sục vì trà dễ bị đắng và mất hương." },
-    { title: "Thông báo thư viện", q: "Nếu hạn trả sách của tôi là ngày 21/12 thì tôi phải trả trước ngày nào?",
+    { title: "📚 Hạn trả sách thư viện", q: "Nếu hạn trả sách của tôi là ngày 21/12 thì tôi phải trả trước ngày nào?",
       p: "Thông báo: Thư viện trường sẽ đóng cửa từ ngày 20 đến hết ngày 22 tháng 12 để kiểm kê sách. Trong thời gian này, sinh viên có thể trả sách qua hộp trả sách đặt ở cổng chính. Hạn trả của các sách mượn rơi vào những ngày trên được tự động lùi sang ngày 26 tháng 12. Thư viện mở cửa trở lại lúc 7 giờ 30 sáng ngày 23 tháng 12." },
   ];
 
@@ -23,45 +24,39 @@
   };
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-                  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
-  // Mascot "Mê": one SVG per spot, animated through a state class on its wrapper.
+  // Mascot copies and their moods.
   const STATES = ["is-idle", "is-thinking", "is-talking", "is-sad"];
-  const mood = (node, state) => { node.classList.remove(...STATES); node.classList.add(state); };
-  $("logo").innerHTML = mascotSVG(36);
-  $("heroMascot").innerHTML = mascotSVG(180, "Cá heo Mê vẫy chào");
-  $("dlgMascot").innerHTML = mascotSVG(56);
   const logo = $("logo");
+  const mood = (state) => { logo.classList.remove(...STATES); logo.classList.add(state); };
+  logo.innerHTML = mascotSVG("Mê");
+  $("heroMascot").innerHTML = mascotSVG("Cá heo Mê");
+  $("dlgMascot").innerHTML = mascotSVG("Cá heo Mê");
 
-  // Consent notice, shown until acknowledged.
-  if (!store.get("mekong-notice")) $("notice").hidden = false;
-  $("noticeOk").addEventListener("click", () => { $("notice").hidden = true; store.set("mekong-notice", "1"); });
-  $("infoBtn").addEventListener("click", () => $("infoDlg").showModal());
+  const dlg = $("infoDlg");
+  $("infoBtn").addEventListener("click", () => dlg.showModal());
+  $("moreBtn").addEventListener("click", () => dlg.showModal());
 
-  // Passage panel.
-  const box = $("passageBox"), body = $("passageBody"), toggle = $("passageToggle");
+  // Passage panel behind the "+" button.
+  const body = $("passageBody"), toggle = $("passageToggle");
   const setOpen = (open) => { body.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
   const refreshPassage = () => {
     const n = passage.value.trim().length;
-    box.classList.toggle("filled", n > 0);
-    $("passageLabel").textContent = n ? "Đoạn văn đã thêm" : "Thêm đoạn văn";
+    toggle.classList.toggle("filled", n > 0);
+    toggle.setAttribute("aria-label", n ? "Đoạn văn đã thêm" : "Thêm đoạn văn");
     $("passageCount").textContent = n ? `${n.toLocaleString("vi-VN")}/4.000` : "";
-    q.placeholder = n ? "Hỏi về đoạn văn…" : "Hỏi Mê điều gì đó…";
+    q.placeholder = n ? "Hỏi Mê về đoạn văn…" : "Gửi tin nhắn cho Mê";
   };
-  toggle.addEventListener("click", () => setOpen(body.hidden));
+  toggle.addEventListener("click", () => { setOpen(body.hidden); if (!body.hidden) passage.focus(); });
   passage.addEventListener("input", refreshPassage);
   $("clearPassage").addEventListener("click", () => { passage.value = ""; refreshPassage(); passage.focus(); });
 
-  // Examples.
   for (const ex of EXAMPLES) {
-    const b = el("button", "ex"); b.type = "button";
-    b.append(el("b", null, ex.title), el("span", null, ex.q));
+    const b = el("button", "ex", ex.title); b.type = "button";
     b.addEventListener("click", () => { passage.value = ex.p; q.value = ex.q; refreshPassage(); setOpen(false); grow(); q.focus(); });
     $("examples").append(b);
   }
 
-  // Mode switch.
   for (const b of document.querySelectorAll(".seg button")) {
     b.addEventListener("click", () => {
       mode = b.dataset.mode;
@@ -69,7 +64,13 @@
     });
   }
 
-  // Composer behaviour.
+  // New conversation: clear the thread and show the intro again.
+  $("newBtn").addEventListener("click", () => {
+    if (busy) return;
+    for (const m of [...thread.querySelectorAll(".msg")]) m.remove();
+    welcome.hidden = false; document.body.classList.remove("chatting"); mood("is-idle"); q.focus();
+  });
+
   const grow = () => { q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 160) + "px"; };
   q.addEventListener("input", grow);
   q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
@@ -79,28 +80,24 @@
     e.preventDefault();
     const question = q.value.trim(), text = passage.value.trim();
     if (!question || busy) return;
-    busy = true; send.disabled = true; welcome.hidden = true;
+    busy = true; send.disabled = true; welcome.hidden = true; document.body.classList.add("chatting");
 
     const u = el("div", "msg user");
-    if (text) u.append(el("div", "chip", "Kèm đoạn văn: " + text.slice(0, 80) + (text.length > 80 ? "…" : "")));
+    if (text) u.append(el("div", "chip", "📄 " + text.slice(0, 70) + (text.length > 70 ? "…" : "")));
     u.append(el("div", "bubble", question));
-    const b = el("div", "msg bot"), av = el("div", "avatar is-thinking"), col = el("div", "bot-col");
-    const bubble = el("div", "bubble");
+    const b = el("div", "msg bot"), bubble = el("div", "bubble");
     bubble.innerHTML = '<span class="dots" aria-label="Mê đang nghĩ"><i></i><i></i><i></i></span>';
-    av.innerHTML = mascotSVG(36); av.setAttribute("aria-hidden", "true");
-    col.append(el("div", "who", "Mê"), bubble);
-    b.append(av, col);
+    b.append(bubble);
     thread.append(u, b); scrollDown();
-    mood(logo, "is-thinking");
-    q.value = ""; grow(); setOpen(false);
+    q.value = ""; grow(); setOpen(false); mood("is-thinking");
 
     try {
-      await stream({ passage: text, question, mode }, bubble, col, () => { mood(av, "is-talking"); mood(logo, "is-talking"); });
-      mood(av, "is-idle"); mood(logo, "is-idle");
+      await stream({ passage: text, question, mode }, bubble, b, () => mood("is-talking"));
+      mood("is-idle");
     } catch (err) {
       bubble.classList.add("err");
       bubble.textContent = err.message || "Không kết nối được máy chủ.";
-      mood(av, "is-sad"); mood(logo, "is-idle");
+      mood("is-sad"); setTimeout(() => { if (!busy) mood("is-idle"); }, 3000);
     } finally {
       busy = false; send.disabled = false; q.focus();
     }
@@ -127,27 +124,28 @@
         const d = JSON.parse(data);
         if (ev === "meta") { id = d.id; if (d.cut) wrap.append(el("div", "warn", "Đoạn văn dài quá nên đã được cắt bớt phần cuối.")); }
         else if (ev === "delta") { if (!answer) onFirst(); answer += d.t; bubble.textContent = answer; scrollDown(); }
-        else if (ev === "done") { if (!answer.trim()) bubble.textContent = "(Mô hình không trả lời được câu này.)"; wrap.append(actions(id, answer, d.ms)); scrollDown(); }
+        else if (ev === "done") { if (!answer.trim()) bubble.textContent = "(Mê chưa trả lời được câu này.)"; wrap.append(actions(id, answer, d.ms)); scrollDown(); }
       }
     }
   }
 
   function actions(id, answer, ms) {
     const row = el("div", "actions");
-    const mk = (icon, label, rating) => {
+    const mk = (icon, label, rating, showText) => {
       const btn = el("button"); btn.type = "button"; btn.innerHTML = ICON[icon];
-      btn.append(document.createTextNode(label)); btn.setAttribute("aria-pressed", "false");
-      if (rating) btn.addEventListener("click", () => rate(row, btn, id, rating));
+      btn.setAttribute("aria-label", label); btn.title = label;
+      if (showText) btn.append(document.createTextNode(label));
+      if (rating) { btn.dataset.rating = rating; btn.setAttribute("aria-pressed", "false"); btn.addEventListener("click", () => rate(row, btn, id, rating)); }
       return btn;
     };
     const copy = mk("copy", "Chép");
-    copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(answer); copy.lastChild.textContent = "Đã chép"; } catch {} });
-    row.append(mk("up", "Hay", "up"), mk("down", "Chưa tốt", "down"), mk("flag", "Báo sai", "wrong"), copy, el("span", "time", (ms / 1000).toFixed(1) + " giây"));
+    copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(answer); copy.title = "Đã chép"; copy.style.color = "var(--cyan)"; } catch {} });
+    row.append(mk("up", "Hay", "up"), mk("down", "Chưa tốt", "down"), copy, mk("flag", "Báo sai", "wrong", true), el("span", "time", (ms / 1000).toFixed(1) + " giây"));
     return row;
   }
 
   async function rate(row, btn, id, rating) {
-    for (const o of row.querySelectorAll("button[aria-pressed]")) o.setAttribute("aria-pressed", "false");
+    for (const o of row.querySelectorAll("button[data-rating]")) o.setAttribute("aria-pressed", "false");
     btn.setAttribute("aria-pressed", "true");
     const post = (note) => fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, rating, note }) }).catch(() => {});
     if (rating !== "wrong") { post(""); return; }
@@ -156,13 +154,13 @@
     inp.placeholder = "Sai ở đâu? (không bắt buộc)"; inp.maxLength = 500;
     const ok = el("button", "btn small", "Gửi"); ok.type = "submit";
     f.append(inp, ok);
-    f.addEventListener("submit", (e) => { e.preventDefault(); post(inp.value.trim()); f.replaceWith(el("div", "warn", "Cảm ơn bạn! Báo lỗi đã được ghi nhận.")); });
+    f.addEventListener("submit", (e) => { e.preventDefault(); post(inp.value.trim()); f.replaceWith(el("div", "warn", "Cảm ơn bạn! Mê sẽ học từ lỗi này.")); });
     row.after(f); inp.focus();
   }
 
-  // Wake the model up while the visitor reads the page; the status pill shows progress.
-  const status = $("status"), statusText = status.querySelector("span");
-  const setStatus = (cls, text) => { status.classList.remove("ok", "down"); if (cls) status.classList.add(cls); statusText.textContent = text; };
+  // Wake the model up while the visitor reads the intro; the dot beside the name shows progress.
+  const status = $("status");
+  const setStatus = (cls, label) => { status.classList.remove("ok", "down"); if (cls) status.classList.add(cls); status.setAttribute("aria-label", label); };
   (async () => {
     for (let i = 0; i < 40; i++) {
       try { const r = await fetch("/api/info"); if (r.ok) { setStatus("ok", "Mê đang thức"); return; } } catch {}
