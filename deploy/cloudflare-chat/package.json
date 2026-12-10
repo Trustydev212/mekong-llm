@@ -1,0 +1,12 @@
+{
+  "name": "mekong-chat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stage": "python stage_build.py",
+    "deploy": "python stage_build.py && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

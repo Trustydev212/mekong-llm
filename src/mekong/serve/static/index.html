@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#000000">
+<title>Mekong — trò chuyện với Mê</title>
+<meta name="description" content="Bản thử nghiệm nghiên cứu của Mekong, mô hình ngôn ngữ tiếng Việt 91 triệu tham số tự xây dựng từ đầu. Trò chuyện, góp ý để mô hình giỏi hơn.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233fe3ea' d='M3.55 13.45C3.55 8.65 7.36 5.13 12.55 5.35C15.75 5.49 18.26 5.44 20.41 3.50Q21.07 2.90 21.12 3.79C21.27 6.39 20.18 8.75 18.71 10.05C19.79 11.26 20.31 12.58 20.15 14.29C19.75 18.57 16.31 21.06 11.61 20.75C7.03 20.45 3.55 17.95 3.55 13.45Z'/%3E%3Cellipse cx='8.7' cy='13' rx='1.2' ry='1.55' fill='%23000'/%3E%3Cellipse cx='14.2' cy='13' rx='1.2' ry='1.55' fill='%23000'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <button class="round" id="infoBtn" aria-label="Giới thiệu về Mê" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 14h9"/></svg>
+  </button>
+  <div class="badge" id="badge">
+    <span class="badge-mascot is-idle" id="logo"></span>
+    <span class="badge-name"><span class="dot" id="status" role="status" aria-label="Đang đánh thức"></span>Mê</span>
+  </div>
+  <button class="round" id="newBtn" aria-label="Cuộc trò chuyện mới">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</header>
+
+<main class="thread" id="thread" aria-live="polite">
+  <section class="welcome" id="welcome">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="hero-mascot is-idle" id="heroMascot"></div>
+    <h1>Làm quen với Mê</h1>
+    <p class="lead">Mê là mô hình tiếng Việt 91 triệu tham số, tự xây dựng từ đầu. Mê giỏi nhất khi bạn dán một đoạn văn rồi hỏi về nó.</p>
+    <div class="examples" id="examples"></div>
+    <p class="consent">Mê còn nhỏ nên hay nhầm. Các cuộc trò chuyện được lưu lại để dạy Mê giỏi hơn, đừng nhập thông tin cá nhân. <button class="link" id="moreBtn" type="button">Tìm hiểu thêm</button></p>
+  </section>
+</main>
+
+<footer class="composer">
+  <div class="panel" id="passageBody" hidden>
+    <div class="panel-head">
+      <span>Đoạn văn để Mê đọc</span>
+      <span class="count" id="passageCount"></span>
+    </div>
+    <textarea id="passage" maxlength="4000" rows="6" placeholder="Dán đoạn văn bạn muốn hỏi (tối đa 4.000 ký tự)…"></textarea>
+    <div class="panel-foot">
+      <div class="seg" role="radiogroup" aria-label="Cách trả lời">
+        <button type="button" role="radio" aria-checked="true" data-mode="exact">Chính xác</button>
+        <button type="button" role="radio" aria-checked="false" data-mode="creative">Sáng tạo</button>
+      </div>
+      <button class="chip-btn" id="clearPassage" type="button">Xoá</button>
+    </div>
+  </div>
+  <form class="ask" id="askForm">
+    <button class="plus" id="passageToggle" type="button" aria-expanded="false" aria-controls="passageBody" aria-label="Thêm đoạn văn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <i class="has" aria-hidden="true"></i>
+    </button>
+    <textarea id="question" rows="1" maxlength="500" placeholder="Gửi tin nhắn cho Mê" aria-label="Câu hỏi" required></textarea>
+    <button class="send" id="sendBtn" type="submit" aria-label="Gửi">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+    </button>
+  </form>
+</footer>
+
+<dialog id="infoDlg">
+  <div class="dlg-mascot is-idle" id="dlgMascot"></div>
+  <h2>Về Mê và Mekong</h2>
+  <p>Mekong là mô hình ngôn ngữ tiếng Việt xây dựng từ đầu: tự huấn luyện bộ tách từ, kiến trúc và dữ liệu. Phiên bản này có 91 triệu tham số, nhỏ hơn ChatGPT hàng nghìn lần, và chạy hoàn toàn bằng CPU.</p>
+  <ul>
+    <li>Bấm <b>+</b> để dán đoạn văn và chọn cách trả lời.</li>
+    <li><b>Chính xác:</b> Mê chọn câu trả lời mình tin nhất. <b>Sáng tạo:</b> đa dạng hơn nhưng dễ sai hơn.</li>
+    <li>Mê chưa nhớ câu hỏi trước, mỗi câu được trả lời độc lập.</li>
+    <li>Mọi lượt 👍 / 👎 / Báo sai đều được dùng để dạy Mê ở phiên bản sau.</li>
+  </ul>
+  <form method="dialog"><button class="pill">Đóng</button></form>
+</dialog>
+
+<script src="/static/mascot.js" defer></script>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

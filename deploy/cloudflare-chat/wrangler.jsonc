@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mekong-chat",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  // Static UI served by the Worker; /api/* runs the Worker, which proxies to the model.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // The model runs on a private Hugging Face Space (free CPU). HF_TOKEN is a Worker secret.
+  "vars": { "BACKEND_URL": "https://trustydev-mekong-chat.hf.space" },
+  "d1_databases": [{ "binding": "DB", "database_name": "mekong-chat-logs", "database_id": "D1_DATABASE_ID" }],
+  "routes": [{ "pattern": "chat.futrixapi.com", "custom_domain": true }]
+}
