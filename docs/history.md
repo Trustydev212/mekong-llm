@@ -467,8 +467,9 @@ Before asking whether new text helps, we counted what exists.
 - FineWeb2-HQ, Vietnamese: **4,003,956 documents, 13.17B characters** in total.
 - The 91M run had already used **7.2B characters** of it, a little over half.
 - The rest comes to about **1.6B new tokens** of the same quality tier and licence.
-- Wikimedia publishes dumps dated 2026-12-01; the Wikipedia copy used so far, also for the
-  lookup, is from 2023-11-01.
+- The Wikipedia copy used so far, also for the lookup, is from 2023-11-01. The Vietnamese
+  Wikipedia, Wikisource and Wikibooks dumps dated 2026-12-01 were downloaded and their checksums
+  verified; they are not yet converted to plain text.
 
 ### Running now: new text against re-reading (10M)
 
@@ -489,10 +490,10 @@ before any text was generated (about 1–2 CU spent on setup), to rank the measu
 Each of these cost hours, days or compute. None needed special knowledge to avoid.
 
 1. **Two GPU jobs at once on a 12 GB card.** Memory spilled over into system RAM and training
-   slowed by a factor of hundreds: 300 of 4,140 steps in 4 hours. A v3.1 training attempt
-   slowed by GPU sharing was restarted from scratch, and the document-mask experiment could not
+   slowed by a factor of hundreds: a v3.1 training run did 300 of 4,140 steps in 4 hours and
+   was restarted from scratch, and the document-mask experiment could not
    judge its speed cost because other jobs shared the card. *Rule: one GPU job at a time.*
-2. **Fixing before measuring.** Several days went into hand-written serving rules and into
+2. **Fixing before measuring.** Most of two days went into hand-written serving rules and into
    fixes against invented facts before anyone had measured where the model fails. The error map
    later showed invented facts are 11–14% of wrong answers and copying from the wrong place is
    49–62%. *Rule: build the error map first, then choose what to fix.*
@@ -525,7 +526,7 @@ Each of these cost hours, days or compute. None needed special knowledge to avoi
   have cost days at 91M.
 - Publish failures as plainly as wins. Three data ideas, the DPO step and the headline claim all
   failed, and each one changed what we did next.
-- Find out where the model fails before you fix anything. We spent days on the failure we
+- Find out where the model fails before you fix anything. We spent most of two days on the failure we
   feared (invented facts) and found later that it was the smaller one.
 - Size the test before the experiment. A test that cannot see 2 points will answer
   "inconclusive", and you will have paid for the run anyway.
