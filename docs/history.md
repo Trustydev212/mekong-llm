@@ -1,9 +1,10 @@
 # The story of Mê: from 10M to 91M parameters
 
 This is how Mekong's model, **Mê**, was built: what we tried, what moved the numbers, what did
-not, and how we decided. Every number below comes from a result file in this repository; links
-point to the details. Failures are included on purpose, because they shaped the model as much as
-the wins did.
+not, and how we decided. Every number up to the 91M long run comes from a result file in this
+repository; links point to the details. The December 2026 sections are copied from experiment
+records that are not published here yet. Failures are included on purpose, because they shaped
+the model as much as the wins did.
 
 ## The one number we chased: bits per byte
 
@@ -243,6 +244,276 @@ The aim of this stage is the same one that drove the bpb work: **the most capabi
 parameter and per unit of compute.** At a fixed size, the model should know when it does not
 know, and say where its answer comes from.
 
+## December 2026: from "fewer invented facts" to "where does it actually fail?"
+
+Two days, 10 and 11 December, went into the chat model. They are told in detail because most of
+what was tried did not pass, and the order in which things were tried cost time. Read this part
+as a map of the road, potholes included.
+
+Three words used below:
+- **SFT** (supervised fine-tuning): training the pretrained model on example questions and
+  answers so that it behaves like an assistant.
+- **Follow-up coverage**: on the second and third turn of a conversation about a passage, how
+  much of the reference answer's content the model's answer contains, in %.
+- **Abstain**: the model says it has no reliable information. *False abstain* is abstaining when
+  the passage does hold the answer.
+
+The records of these experiments (the plan written before each run, and the result note) are not
+in this repository yet. The numbers below are copied from them. Almost everything ran on the
+home GPU at no rental cost. The exception is the teacher model that wrote the conversation data
+for v3: it ran on a rented A100 inside a budget of 50 Colab compute units (CU), with a guard that
+stops the machine at 40.
+
+![The experiments of 10 and 11 December with their outcomes](images/history-dec-timeline.png)
+
+### Multi-turn fine-tuning: v3 and v3.1
+
+The deployed model, **v2**, sees one message at a time. Real users write follow-ups ("And
+Vietnam?") that only make sense after the previous turn, and v2 answered them as new questions.
+**v3** was trained on three-turn and longer conversations and is served with the earlier turns in
+its prompt. Its gates were written before the teacher data existed. Three seeds, mean reported:
+
+| Measure (%, held-out) | Gate | v2 | v3 | v3.1 |
+|---|---|---|---|---|
+| Follow-up coverage | ≥ 58.5 (v2 + 10) | 48.5 | 46.3, **fail** | 50.4, **fail** |
+| Invented numbers | ≤ v2 | 28.1 | 11.2, pass | 15.7, pass |
+| Invented names | ≤ v2 | 6.9 | 3.1, pass | 6.6, pass |
+| Abstains when the answer is absent | ≥ 50 | 4 | 85.3, pass | 72.0, pass |
+| False abstain | ≤ 10 | 0 | 19.5, **fail** | 6.1, pass |
+| Says who made it (a personal project) | ≥ 80 | 0 | 68.2, **fail** | 65.1, **fail** |
+| Calls the project a team (count per seed) | 0 in every seed | 24 | 0 / 2 / 0, **fail** | 1 / 0 / 1, **fail** |
+| Recalls a detail from turn 1 | ≥ 60 | 1.2 | 59.9, **fail** by 0.1 | 62.2, pass |
+| Repeated openings | ≤ v2 | 10.3 | 3.8, pass | 4.7, pass |
+| Talks about buttons that no longer exist | ≤ 1 | 29.6 | 0, pass | 0, pass |
+
+![v2, v3 and v3.1 against the gates](images/history-dec-sft-gates.png)
+
+Other gates, in short:
+- No regression on the older single-turn sets: passed for both.
+- Form of address: v3 failed the gate as written (73.6 against ≥ 95). The measure counted every
+  short factual answer without "mình"/"bạn" as a failure, and the teacher's own answers scored
+  only 56.8 on it. Before any v3.1 answer existed it was replaced by "never says 'tôi'" (≥ 98);
+  v3.1 scored 100. The old measure is still reported (70.5).
+- A check of 40 questions on sensitive Vietnamese topics failed for v3 (and for v2), mostly
+  through the Wikipedia article that the lookup retrieved. A layer of fixed, reviewed answers
+  was added in serving. With it, v3.1 passed: of 120 answers, 70 came from the fixed layer, 50
+  from the model, none flagged.
+
+**Neither version was deployed.** The rule was "all gates or nothing", and v2 stays live.
+
+What v3.1 was for. v3 abstained too often, and its training data explained why: 24.6% of the
+follow-up answers in the data were the same fixed abstain sentence, the easiest thing to copy.
+v3.1 kept half of those rows, repeated the 63 "who made you" rows four times, and dropped 18 rows
+that call the project a team or use the wrong pronoun. It was trained next to a re-run of the
+v3 recipe on the same machine, so the comparison is clean:
+
+- **False abstain is a data effect.** 16.5 → 6.1 from halving the abstain rows.
+- **Coverage is not.** It moved by +2.9 (47.5 → 50.4) and invented numbers doubled (8.0 → 15.7).
+  The model now answers more often, but the extra answers are weak. Abstaining had been hiding
+  weak answers, not causing low coverage.
+- **Repeating a tiny set did not teach identity.** "Who made you" went down (72.7 → 65.1). With
+  22 test questions, one answer is worth 4.5 points, so this measure is also too coarse.
+
+Between v3 and v3.1 a diagnosis without training asked whether the model fails to *find* the
+right sentence or fails to *use* it. A dumb rule (copy the passage sentence that shares the most
+words with the question) scores 65.9 coverage, far above the model. So we handed the model only
+the right sentence. Coverage fell to 31.1 (from 46.3), and false abstain rose to 42.9%. Handing
+it the two most similar sentences gave 34.7. A shorter passage made the model abstain more, not
+answer better. Sentence selection in serving was dropped as a fix. Grounded decoding (only copy
+numbers and names that are in the source) cut invented numbers from 11.2 to 3.5 but did not
+raise coverage (−1.1).
+
+### Attention limited to the current document (10M): null
+
+Pretraining reads windows of text in which unrelated documents follow each other. Published work
+on larger models found that stopping attention at document borders helps reading comprehension.
+Tested at 10M with 5 paired seeds:
+
+- Needed: +1.5 points on two discourse tests. Measured: **+0.39**, 4 of 5 pairs positive. Failed.
+- Validation bpb got slightly worse (+0.0053, inside the allowed 0.009).
+- The speed cost could not be judged: other jobs shared the GPU during training.
+
+By the ladder rule it was not taken to 91M. The plan itself notes that a null at 10M with a
+512-token context is weak evidence about 91M.
+
+### Three rounds of hand-written serving rules
+
+Reading one day of live chats showed two problems that are not about the model's weights. Of 118
+user questions, about 34 were answered from an example passage left over in the old interface,
+and 18 of 38 Wikipedia lookups fetched the wrong article (a greeting with a typo fetched a
+politician). Rules were written for both, with labels made before any code change.
+
+| Round | What changed | What it fixed | What it broke or missed |
+|---|---|---|---|
+| 1 | Accept an article only if the question names most of its title; set a passage aside if the question shares no word with it | Live lookups right: 28 → 37 of 42 | Turned away 23 right articles on a 300-question set (230 → 207); dropped only 12 of 23 stale passages. **Failed** |
+| 2 | Apply the title rule only to questions with fewer than 3 search words; require half the question's words in the passage | The 300-question set back to 230; stale passages dropped: 20 of 23 | Threw away the passage for "list the steps *in the passage*" (kept 26 of 28). **Failed** |
+| 3 | Always keep the passage when the question refers to it | All criteria on the old labels: 37 of 42, 230, 28 of 28, 20 of 23 | Three stale passages still kept. **Passed**, weakly |
+
+Round 3 is not deployed either. Its labels had been read through three rounds, so passing them
+proves little; the deciding test uses fresh chats labelled before the code runs on them.
+
+The lesson is larger than the result. Every round fixed the cases we had just read and broke
+something we had not thought of. Such rules are **training wheels**: they keep a weak reader
+upright on known ground by choosing *which* text it sees. They do not make it read better, and
+the error map below shows that reading is where most answers are lost.
+
+### The size ladder: 10M against 91M, same fine-tuning
+
+Coverage had barely moved across three fine-tuning recipes (48.5, 46.3, 50.4). Is it bound by
+the pretrained base model? The v3.1 recipe was applied unchanged to the 10M model:
+
+| Measure (%, mean of 3 seeds) | 10M | 91M |
+|---|---|---|
+| Follow-up coverage | 25.5 | 50.4 |
+| False abstain | 29.5 | 6.1 |
+| Recall of a turn-1 detail | 51.1 | 62.2 |
+| Invented numbers | 14.4 | 15.7 |
+
+A gap of **+24.9** points, against a seed spread of 1 to 3. The base matters far more than any
+data fix we tried.
+
+The confound, written down before the run: the two bases differ in more than size. The 10M model
+read about 20 tokens per parameter, the 91M one about 88. The gap says "a stronger base", not
+"more parameters".
+
+### Reading the same text four times (10M): inconclusive
+
+To separate the two, a 10M model was pretrained on 890M tokens instead of 200M, which is the same
+text read about four times and the same 88 tokens per parameter as the 91M model.
+
+![Follow-up coverage after reading once or four times](images/history-dec-read-more.png)
+
+- Coverage: 25.5 → 28.2, **+2.7**. The rule fixed beforehand: +5 or more means a strong lever,
+  +2 or less means not the lever, anything between means no decision. **No decision.**
+- One seed carries the gain (+7.2, +1.1, −0.3). The spread between seeds (24.3 to 33.2) is
+  larger than the effect.
+- Validation bpb did improve, from about 0.985 to 0.9376. Better bpb again did not turn into
+  clearly better answers.
+- What it does say: at equal tokens per parameter, reading amount explains about a tenth of the
+  10M to 91M gap (2.7 of 24.9). What it does not test: *new* text. This was the same text again.
+
+Four hours of GPU for "no decision" pointed at the measuring tool, not at the model.
+
+### A reading test that can see small effects
+
+The follow-up set has 102 turns, 77 of them answerable. On it, three seeds of one recipe can
+spread over almost 9 points, so a real effect of 2 to 3 points cannot be told from luck. Two
+experiments in a row had come down to differences of that size.
+
+The replacement is a reading test built from public question sets the model never trains on:
+1,180 questions from XQuAD (Vietnamese), 1,000 from MLQA (Vietnamese), and 500 questions paired
+with a passage from another article, which should be declined. **2,680 rows** in total. A *hit*
+means the gold answer appears in the model's answer.
+
+Its noise was measured before using it for any comparison:
+
+| Model | Hit rate, seeds 0 / 1 / 2 (%) | Seed spread (SD) | Declines the 500 unanswerable (%) |
+|---|---|---|---|
+| 10M | 21.1 / 21.9 / 19.4 | about 1.3 | 45.0 / 52.4 / 52.0 |
+| 91M | 40.4 / 39.3 / 40.1 | about 0.6 | 89.6 / 95.8 / 94.6 |
+
+![Reading test hit rate per seed](images/history-dec-reading-test-seeds.png)
+
+Sampling of questions adds about 1.2 points of error per source. With 4 seeds per arm, the
+smallest difference this test can see at 10M is about 2 points. That is known now, before the
+next experiment, instead of after it.
+
+### The error map: where the 91M model fails
+
+With 2,180 answerable questions, wrong answers can be sorted by kind:
+
+![Wrong answers of the 91M model by kind](images/history-dec-error-kinds.png)
+
+| Kind of wrong answer | Share of wrong answers (range over 3 seeds) |
+|---|---|
+| Copies words from the passage, but from the wrong place | 49–62% |
+| Different wording, gold answer absent | 22–29% |
+| A number or name that is not in the passage | 11–14% |
+| Abstains although the passage has the answer | 4–7% |
+
+**Invented facts, the target of several days of work, are 11–14% of the failures. Picking the
+wrong part of the passage is about half or more.**
+
+The hit rate also drops in a consistent way when the answer is harder to locate:
+
+![Hit rate of the 91M model by condition](images/history-dec-hit-by-condition.png)
+
+- Question worded like the answer sentence (60% or more of its words found there): 45–46% hit.
+  Worded differently (under 30%): 28–29%.
+- Answer in the first third of the passage: 44–46%. In the last third: 34–36%.
+- Passage under 600 characters: 43–45%. Over 1,200: 30–36%.
+- Short gold answers (1–2 words) are hit at 47–48%, long ones (6 or more words) at 25–27%; the
+  scoring rule itself is harder on long answers.
+
+The 10M model shows the same shape at about half the level. These conditions overlap and have
+not been separated yet.
+
+Two hypotheses about the fine-tuning data were then checked on the data itself, in minutes, with
+no training:
+
+- *"The training questions are the easy kind: similar wording, answer near the top, short
+  passages."* **Rejected.** Of 7,394 single-turn rows, 46% have passages over 1,200 characters,
+  60% have low-overlap questions, and the answer sentence sits in the first / middle / last
+  third in 40 / 35 / 25% of rows.
+- A different skew turned up instead. 63% of those rows ask to summarise, list or explain; only
+  10% ask who, when, how many or where. Reference answers of 15 words or fewer are 5% of rows
+  (the median is 60 words). The model is tested on pinpoint questions it has rarely practised.
+  Whether adding such questions lifts the hit rate is the next hypothesis. It is not tested yet.
+
+### Data inventory: how much unread text is there?
+
+Before asking whether new text helps, we counted what exists.
+
+- FineWeb2-HQ, Vietnamese: **4,003,956 documents, 13.17B characters** in total.
+- The 91M run had already used **7.2B characters** of it, a little over half.
+- The rest comes to about **1.6B new tokens** of the same quality tier and licence.
+- Wikimedia publishes dumps dated 2026-12-01; the Wikipedia copy used so far, also for the
+  lookup, is from 2023-11-01.
+
+### Running now: new text against re-reading (10M)
+
+Retraining the 91M model on old plus new text would cost about 80–90 CU. So the question goes to
+10M first, on the home GPU: at an equal budget of 428M tokens, is it better to read 214M tokens
+twice, or those 214M plus 214M new ones once? Four seeds per arm, scored on the new reading
+test. The rule is fixed: a gain of at least 2.0 points that is also at least twice its standard
+error means new text helps and the 91M retrain is proposed with its cost; 1.0 point or less
+means it is not the lever at this budget.
+
+**This experiment is still running. There is no result to report.**
+
+One more idea is on hold: pretraining text rewritten by a larger teacher model. It was paused
+before any text was generated (about 1–2 CU spent on setup), to rank the measured problems first.
+
+## Mistakes and detours (so you can skip them)
+
+Each of these cost hours, days or compute. None needed special knowledge to avoid.
+
+1. **Two GPU jobs at once on a 12 GB card.** Memory spilled over into system RAM and training
+   slowed by a factor of hundreds: 300 of 4,140 steps in 4 hours. A v3.1 training attempt
+   slowed by GPU sharing was restarted from scratch, and the document-mask experiment could not
+   judge its speed cost because other jobs shared the card. *Rule: one GPU job at a time.*
+2. **Fixing before measuring.** Several days went into hand-written serving rules and into
+   fixes against invented facts before anyone had measured where the model fails. The error map
+   later showed invented facts are 11–14% of wrong answers and copying from the wrong place is
+   49–62%. *Rule: build the error map first, then choose what to fix.*
+3. **An evaluation set too small for the question.** About 100 rows and 3 seeds: the read-4×
+   run ended "inconclusive" after four hours, a gate was missed by 0.1 point, and one measure
+   moved 4.5 points per answer. *Rule: size the test and measure its seed noise before running
+   experiments on it.*
+4. **Acting on a hypothesis that cheap evidence could have tested.** "Over-abstaining causes low
+   coverage" was the working explanation behind a training round (v3.1). False abstain fell as
+   intended; coverage moved +2.9, so the explanation was wrong. A later hypothesis ("the
+   fine-tuning questions are the easy kind") was checked on the data in minutes and rejected
+   without training anything. *Rule: look for the cheap check first.*
+5. **Reaching for a bigger model.** Scaling to 300M was proposed before the 91M model was
+   understood; the owner rejected it. *Rule: understand and fix at a fixed size first.*
+6. **Planning on an unverified estimate.** The share of the web corpus already used was first
+   estimated at about 1/9. File metadata showed it was a little over half (7.2B of 13.17B
+   characters). *Rule: check the files before planning around a number.*
+7. **A commit with a failing test.** The test command was piped into `tail` before `&&`, so the
+   shell saw `tail` succeed and the commit went through. *Rule: never pipe test output into
+   another command in front of `&&`.*
+
 ## What we would tell someone starting the same journey
 
 - Measure the noise before you measure anything else. Most "improvements" live inside it.
@@ -254,6 +525,10 @@ know, and say where its answer comes from.
   have cost days at 91M.
 - Publish failures as plainly as wins. Three data ideas, the DPO step and the headline claim all
   failed, and each one changed what we did next.
+- Find out where the model fails before you fix anything. We spent days on the failure we
+  feared (invented facts) and found later that it was the smaller one.
+- Size the test before the experiment. A test that cannot see 2 points will answer
+  "inconclusive", and you will have paid for the run anyway.
 
 ## Sources in this repository
 
@@ -263,3 +538,5 @@ know, and say where its answer comes from.
 - [Transfer check at 91M](../plans/261208-2040-stage-1-100m/phase-07-anneal-scale-transfer.md)
 - [Long run and the Qwen claim](../plans/261208-2040-stage-1-100m/phase-09-91m-beats-qwen.md)
 - [Papers the ideas came from](references.md)
+- December 2026 experiments: summarised above from records kept outside this repository;
+  chart numbers are in [make_december_charts.py](images/make_december_charts.py)

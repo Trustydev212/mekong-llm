@@ -27,8 +27,14 @@ Mê tại [chat.futrixapi.com](https://chat.futrixapi.com) và bấm 👍/👎 �
 - **Small first, then scale what works.** A method moves up the size ladder (10M → 30M → 91M →
   larger) only after it beats the noise floor at the smaller size.
 
-> **How we got here:** [The story of Mê, from 10M to 91M](docs/history.md): every experiment
-> that moved the numbers, the ones that failed, and how we decided what to try next.
+## Project history
+
+[The story of Mê, from 10M to 91M](docs/history.md): every experiment that moved the numbers,
+the ones that failed, and how we decided what to try next. The latest part covers December 2026:
+multi-turn fine-tuning, a reading test with measured noise, the error map below, and a list of
+[mistakes and detours](docs/history.md#mistakes-and-detours-so-you-can-skip-them) to skip.
+
+![Wrong answers of the 91M model by kind](docs/images/history-dec-error-kinds.png)
 
 ## Current status
 
